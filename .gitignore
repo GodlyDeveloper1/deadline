@@ -5,3 +5,4 @@ host/data/
 *.kev
 .DS_Store
 .vercel
+host/fixtures/

@@ -1,0 +1,14 @@
+{
+  "name": "deadline",
+  "version": "1.0.0",
+  "description": "Find out why your real-time system missed its deadline. QNX 8.0 kernel-trace diagnosis, timing CI and an MCP server.",
+  "license": "Apache-2.0",
+  "bin": { "deadline": "bin/deadline.js", "deadline-mcp": "mcp/server.js" },
+  "scripts": {
+    "start": "node bin/deadline.js serve",
+    "dev": "node bin/deadline.js serve --synthetic",
+    "test": "node --test test/*.test.js",
+    "fixtures": "node tools/synth.js fixtures/synthetic-pi-off pi-off 3 && node tools/synth.js fixtures/synthetic-pi-on pi-on 3"
+  },
+  "engines": { "node": ">=18" }
+}
