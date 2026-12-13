@@ -1,0 +1,5 @@
+# mkqnximage snippet: adds Deadline to the data partition (/data) of the image.
+# Generated into <vmdir>/local/snippets/data_files.custom by build-image.sh.
+[uid=0 gid=0 perms=0755] home/root/deadline/armctl=@ROOT@/build/x86_64/armctl
+[uid=0 gid=0 perms=0755] home/root/deadline/deadline-agent=@ROOT@/build/x86_64/deadline-agent
+[uid=0 gid=0 perms=0755] home/root/deadline/run-demo.sh=@ROOT@/scripts/run-demo.sh

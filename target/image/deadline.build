@@ -1,0 +1,8 @@
+# mkifs buildfile fragment for custom QNX 8.0 boards (x86_64).
+# Include these lines in your board's IFS buildfile to ship Deadline in the image.
+[+search=${QNX_TARGET}/x86_64/usr/sbin:${QNX_TARGET}/x86_64/usr/bin:${QNX_TARGET}/x86_64/usr/lib]
+[perms=0755] /usr/bin/armctl=build/x86_64/armctl
+[perms=0755] /usr/bin/deadline-agent=build/x86_64/deadline-agent
+[perms=0755] /usr/sbin/tracelogger=tracelogger
+[perms=0755] /usr/bin/traceprinter=traceprinter
+/usr/lib/libtraceparser.so.1=libtraceparser.so.1

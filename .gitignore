@@ -1,0 +1,7 @@
+node_modules/
+target/build/
+host/data/
+.env
+*.kev
+.DS_Store
+.vercel
