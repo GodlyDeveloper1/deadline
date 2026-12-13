@@ -1,0 +1,31 @@
+<!-- title: For safety & certification engineers — Deadline -->
+<!-- desc: Timing evidence you can attach to a safety case: budgets, verdicts, distributions, diagnosed causes and provenance for every run. -->
+<section class="page-hero dark">
+  <div class="kicker">For safety &amp; certification engineers</div>
+  <h1>Timing evidence, not timing anecdotes.</h1>
+  <p class="lede">"We ran it and it looked fine" is not evidence. A timing report with the budget, the measured distribution, the worst case, the environment and the root cause of every miss is.</p>
+</section>
+<section class="sec bone"><div class="wrap">
+  <div class="grid3">
+    <div class="card reveal">{{icon:shield}}<h3>Verdict per budget</h3><p>Every requirement written as a budget, with actual vs limit and pass/fail, produced by the same command your CI runs.</p></div>
+    <div class="card reveal d1">{{icon:doc}}<h3>Distribution and worst case</h3><p>Response-time histogram, p50, p99, p99.9 and worst observed response, before and after a change, from every cycle, not a sample.</p></div>
+    <div class="card reveal d2">{{icon:pin}}<h3>Provenance</h3><p>OS release and build from <code>uname</code> on the target, the exact command line, mutex protocol, trace size and alignment quality.</p></div>
+  </div>
+</div></section>
+<section class="sec"><div class="wrap split">
+  <div>
+    <div class="kicker reveal">What the report is, and isn't</div>
+    <h2 class="h2 reveal d1">Honest about its limits.</h2>
+    <p class="lede reveal d2">Deadline measures what happened on the platform you ran it on. Emulated targets add noise, and a measured worst case is not a proven WCET bound. The report says so on the page and records the conditions, so a reviewer can judge it. It supports a safety argument; it is not a qualified tool by itself.</p>
+  </div>
+<pre class="code reveal d2">$ deadline report samples/pi-off --compare samples/pi-on \
+    -o timing-report.html
+
+  1. Timing summary      cycles, misses, p50/p99/worst, jitter
+  2. Distribution        response-time histogram (log)
+  3. Diagnosed causes    evidence + fix per finding
+  4. Environment         uname, command, protocol, trace
+
+open timing-report.html  -> Print -> Save as PDF</pre>
+</div></section>
+<section class="sec red cta"><div class="wrap"><h2 class="h2">See what goes into the report.</h2><div class="row"><a class="btn ink" href="/docs#how-the-diagnosis-works">How the diagnosis works {{icon:arrow}}</a></div></div></section>

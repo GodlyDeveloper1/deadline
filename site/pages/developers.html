@@ -1,0 +1,48 @@
+<!-- title: For developers — Deadline -->
+<!-- desc: Link one probe, run one agent, get the root cause of every missed deadline on QNX 8.0. -->
+<section class="page-hero">
+  <div class="kicker">For developers</div>
+  <h1>Stop scrolling traces. Start reading answers.</h1>
+  <p class="lede">You know your control loop. You shouldn't need to be a kernel-trace expert to find out why it ran late.</p>
+</section>
+<section class="sec bone"><div class="wrap">
+  <div class="grid3">
+    <div class="card reveal">{{icon:plug}}<h3>Link one probe</h3><p>Add <code>dlprobe.c</code> to your task. Call <code>dl_probe_record()</code> once per cycle. Each cycle goes into a lock-free ring in <code>/dev/shmem</code> and into the kernel trace as user events.</p></div>
+    <div class="card reveal d1">{{icon:terminal}}<h3>Run one agent</h3><p><code>deadline-agent -H host:7878 -- your_task</code>. It arms <code>tracelogger</code> in ring mode, triggers on the first miss and streams the capture to your machine.</p></div>
+    <div class="card reveal d2">{{icon:spark}}<h3>Ask why</h3><p>Open the timeline at the worst miss, read the evidence, hit <strong>Explain</strong> for the plain-English cause and the exact code change, or ask your AI assistant through MCP.</p></div>
+  </div>
+</div></section>
+<section class="sec"><div class="wrap split">
+  <div>
+    <div class="kicker reveal">Instrument a task</div>
+    <h2 class="h2 reveal d1">Five lines of C.</h2>
+    <p class="lede reveal d2">The probe never blocks your real-time thread: a store into a memory-locked ring and two kernel trace calls per cycle.</p>
+  </div>
+<pre class="code reveal d2">#include "dlprobe.h"
+
+dl_ring_t *r = dl_probe_open("armctl", "prod", 1000, 1000, 1);
+dl_probe_thread(r, "ctl", 50, /*is_target*/ 1);
+
+for (;;) {
+    MsgReceivePulse(chid, &amp;pulse, sizeof pulse, NULL);
+    uint64_t wake = dl_now_ns();
+    control_step();
+    dl_probe_record(r, seq, release, wake, dl_now_ns());
+}</pre>
+</div></section>
+<section class="sec bone"><div class="wrap split">
+  <div>
+    <div class="kicker reveal">AI assistants</div>
+    <h2 class="h2 reveal d1">Ask your coding assistant: "why did armctl miss its deadline?"</h2>
+    <p class="lede reveal d2"><code>deadline-mcp</code> is a Model Context Protocol server. Claude Code, Cursor and other MCP clients get structured findings (cause, threads, priorities, evidence, fix) plus the raw kernel events of the worst episode.</p>
+  </div>
+<pre class="code reveal d2">$ claude mcp add deadline -- node deadline/host/mcp/server.js
+
+tools:
+  why_missed_deadline   root cause + evidence + fix
+  list_runs             captured runs, misses, p99
+  compare_runs          before vs after
+  check_timing_budget   pass / fail per budget
+  get_trace_window      kernel events in a window</pre>
+</div></section>
+<section class="sec red cta"><div class="wrap"><h2 class="h2">Try it on a real inversion in 15 minutes.</h2><div class="row"><a class="btn ink" href="/codelab">Open the codelab {{icon:arrow}}</a><a class="btn outline" href="/docs">Docs</a></div></div></section>

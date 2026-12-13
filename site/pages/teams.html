@@ -1,0 +1,36 @@
+<!-- title: For teams & CI — Deadline -->
+<!-- desc: Timing budgets as CI checks: run the workload on QNX 8.0 in QEMU and fail the build on a missed deadline. -->
+<section class="page-hero">
+  <div class="kicker">For teams &amp; CI</div>
+  <h1>Unit tests for timing.</h1>
+  <p class="lede">A refactor adds a lock. A new feature adds a thread. Nobody notices until the arm stutters on the line. Put the timing requirement where the functional ones already live.</p>
+</section>
+<section class="sec bone"><div class="wrap">
+  <div class="grid3">
+    <div class="card reveal">{{icon:branch}}<h3>Every push</h3><p>Build with <code>qcc</code>, bake an image with <code>mkqnximage</code>, boot QNX 8.0 headless in QEMU, deploy, run.</p></div>
+    <div class="card reveal d1">{{icon:check}}<h3>Budgets, not vibes</h3><p><code>--max-miss-rate</code>, <code>--p99-us</code>, <code>--jitter-p99-us</code>, <code>--max-us</code>. Exit code 1 when any budget is broken.</p></div>
+    <div class="card reveal d2">{{icon:doc}}<h3>Diagnosis in the log</h3><p>When it fails, the log already says why: the cause, the threads and the fix, plus an HTML timing report as a build artifact.</p></div>
+  </div>
+</div></section>
+<section class="sec"><div class="wrap split">
+  <div>
+    <div class="kicker reveal">GitHub Actions</div>
+    <h2 class="h2 reveal d1">Drop-in workflow.</h2>
+    <p class="lede reveal d2">QNX SDP is licensed, so the QNX job runs on a self-hosted runner with SDP 8.0 installed. The analyzer job runs on any hosted runner against committed captures.</p>
+    <div class="row reveal d3"><a class="btn" href="{{GH}}/blob/main/.github/workflows/timing.yml">{{icon:github}}timing.yml</a></div>
+  </div>
+<pre class="code reveal d2">qnx-timing:
+  runs-on: [self-hosted, linux, qnx]
+  steps:
+    - uses: actions/checkout@v4
+    - run: |
+        source ~/qnx800/qnxsdp-env.sh
+        ./target/image/build-image.sh $RUNNER_TEMP/qnxvm
+        ./target/scripts/deploy.sh
+    - run: |
+        deadline check --target $QNX_IP \
+          --max-miss-rate 0 --p99-us 600 \
+          --report timing-report.html \
+          -- armctl -i -s 10</pre>
+</div></section>
+<section class="sec red cta"><div class="wrap"><h2 class="h2">Make the next timing regression fail in review, not on the robot.</h2><div class="row"><a class="btn ink" href="/docs#ci-unit-tests-for-timing">CI docs {{icon:arrow}}</a></div></div></section>

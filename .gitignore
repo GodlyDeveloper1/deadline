@@ -6,3 +6,4 @@ host/data/
 .DS_Store
 .vercel
 host/fixtures/
+site/dist/
