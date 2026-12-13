@@ -119,6 +119,22 @@ node host/bin/deadline.js check --target <qnx-ip> --max-miss-rate 0 --p99-us 600
 
 `.github/workflows/timing.yml` runs the same check on every push. Add `--report timing-report.html` to keep a timing report: print it to PDF and attach it to your safety case.
 
+## Bonus: the bug zoo (5 min)
+
+```bash
+sh ./run-zoo.sh <host-ip>:7878
+```
+
+This runs four more broken presets, plus the fixed one. Before you open each result, guess the cause:
+
+| Preset | Hint |
+|---|---|
+| `longcs` | Inheritance is on, and it still misses. Who holds the lock, and for how long? |
+| `starve` | Nobody is blocked on a lock. Look for who owns the CPU while `ctl` sits in READY. |
+| `overrun` | Nothing else is running. |
+
+Then check your guesses against Deadline's findings.
+
 ## Recap
 
 - QNX timer pulses (`timer_create` + `SIGEV_PULSE_INIT` + `MsgReceivePulse`) give you a precise periodic thread.

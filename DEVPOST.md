@@ -19,6 +19,10 @@ Deadline turns a QNX kernel trace into an answer.
 5. **Prove it in CI.** `deadline check --target <qnx-ip> --max-miss-rate 0 --p99-us 600 -- armctl -i` runs the workload on QNX in QEMU and exits 1 when a timing budget breaks. A GitHub Actions workflow builds the image with `mkqnximage`, boots it headless, deploys and checks. It produces an HTML/PDF **timing report** for safety and certification evidence.
 6. **Ask from your editor.** `deadline-mcp` is an MCP server, so Claude Code, Cursor and other assistants can ask *"why did armctl miss its deadline?"* and get structured findings.
 
+**Try it with no install:** the live demo at `https://deadline-sandy-ten.vercel.app/app/` runs the same analyzer in your browser on our published QNX 8.0 captures, and on any traceprinter file you drop in.
+
+**Don't trust us, break it.** `armctl` ships a bug zoo with one broken preset per root cause: inversion, long blocking, starvation and overrun, plus the healthy fix. Deadline must name the cause of every miss. A daily CI job re-verifies every published capture.
+
 The demo workload, `armctl`, is a 1 kHz robot-arm controller. It's woken by a QNX timer **pulse** and shares a mutex with a low-priority telemetry logger, while a medium-priority vision task bursts the CPU. With `PTHREAD_PRIO_NONE`, which is how code ported from Linux often arrives, it misses deadlines through classic priority inversion. With QNX's default `PTHREAD_PRIO_INHERIT`, the misses go to zero.
 
 ## How we built it
@@ -60,4 +64,6 @@ QNX's defaults are good: mutexes inherit priority unless you tell them not to. T
 
 QNX SDP 8.0 · QNX OS 8.0 · qcc · mkqnximage · QEMU · tracelogger · traceprinter · C · Node.js · MCP · GitHub Actions · Vercel
 
-**Links:** GitHub `https://github.com/GodlyDeveloper1/deadline` · Site `https://deadline-sandy-ten.vercel.app` · Codelab `https://deadline-sandy-ten.vercel.app/codelab`
+**Install:** `npx -y github:GodlyDeveloper1/deadline serve` · MCP: `claude mcp add deadline -- npx -y github:GodlyDeveloper1/deadline mcp`
+
+**Links:** Live demo `https://deadline-sandy-ten.vercel.app/app/` · GitHub `https://github.com/GodlyDeveloper1/deadline` · Site `https://deadline-sandy-ten.vercel.app` · Codelab `https://deadline-sandy-ten.vercel.app/codelab`

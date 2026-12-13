@@ -1,6 +1,10 @@
 # Deadline
 
+[![timing](https://github.com/GodlyDeveloper1/deadline/actions/workflows/timing.yml/badge.svg)](https://github.com/GodlyDeveloper1/deadline/actions/workflows/timing.yml) [![license](https://img.shields.io/badge/license-Apache--2.0-black)](LICENSE)
+
 **Find out why your real-time system missed its deadline.**
+
+**[Live demo](https://deadline-sandy-ten.vercel.app/app/)** (runs in your browser, no QNX needed) · **[Site](https://deadline-sandy-ten.vercel.app)** · **[Codelab](CODELAB.md)**
 
 Your robot arm, brake controller or infusion pump runs a control loop on QNX. One day it misses a deadline. Today, finding the cause means capturing a kernel trace, opening it in Momentics, and scrolling through millions of events with an expert at your side.
 
@@ -27,9 +31,24 @@ It names the threads, the timestamps and the fix. Then `deadline check` keeps th
 | `target/src/armctl.c` | Demo workload: a 1 kHz robot-arm controller driven by a QNX timer pulse, a low-priority telemetry logger and a medium-priority vision "hog". They share one mutex. `-n` gives `PTHREAD_PRIO_NONE`, the bug; `-i` gives `PTHREAD_PRIO_INHERIT`, the fix. |
 | `target/src/dlprobe.c` | A probe you link into any real-time task. Each cycle goes into a lock-free shared-memory ring and is stamped into the kernel trace as user events. |
 | `target/src/agent.c` | `deadline-agent`: runs `tracelogger` in ring mode, watches the ring, and on a deadline miss keeps a post-trigger window, then stops the trace. That captures the events *around* the miss. It converts the trace with `traceprinter` and streams the result to the host over TCP. |
+| `site/` → `/app` | The same web app and analyzer, bundled to run fully in the browser on the published captures, or on files you drop in. |
 | `host/` | Analyzer and web app: traceprinter parser, scheduling model, diagnosis engine, zoomable timeline, AI Explain, timing report, `deadline` CLI and the `deadline-mcp` server. |
 | `.github/workflows/timing.yml` | Timing CI: builds the QNX image, boots it in QEMU, runs the workload and fails on a broken budget. |
 | `site/` | Product site (Vercel). |
+
+## The bug zoo
+
+`armctl` has one deliberately broken preset per root cause. Each one runs on QNX 8.0 under `deadline-agent`, and Deadline has to name the cause of every missed deadline:
+
+| Preset | What's broken | Expected diagnosis |
+|---|---|---|
+| `armctl -x inversion` | `PTHREAD_PRIO_NONE` mutex; a priority-30 burst preempts the priority-10 lock owner | Priority inversion |
+| `armctl -x longcs` | inheritance on, but the logger holds the lock for 1.5 ms of a 1 ms deadline | Long blocking |
+| `armctl -x starve` | a priority-60 thread takes CPU 0 from the priority-50 control loop | CPU starvation |
+| `armctl -x overrun` | the control step itself takes 1.3 ms | Execution overrun |
+| `armctl -x healthy` | QNX's default `PTHREAD_PRIO_INHERIT` | No misses |
+
+Run all five on the target with `sh ./run-zoo.sh <host-ip>:7878`. Captures go in `samples/`. `host/tools/verify-samples.js` re-checks every capture, both on every push and on a daily schedule, so these claims stay true.
 
 ## Architecture
 
@@ -146,12 +165,22 @@ Budgets: `--max-miss-rate`, `--p99-us` (response time), `--jitter-p99-us` (wake 
 
 The **Explain** button sends the diagnosis plus the kernel events of the worst episode to an LLM, and returns a plain-English root cause and the exact code change. To turn it on, put `ANTHROPIC_API_KEY=` (or `OPENAI_API_KEY=`) in `.env` (copy `.env.example`; `.env` is git-ignored). Without a key, a built-in explainer writes the same explanation from the evidence, so it also works offline and in CI.
 
+## Install in one line
+
+```bash
+npx -y github:GodlyDeveloper1/deadline serve            # web app + agent ingest
+npx -y github:GodlyDeveloper1/deadline analyze <run-dir>
+npx -y github:GodlyDeveloper1/deadline check --from <run-dir> --max-miss-rate 0
+```
+
+When run through npx, data lives in `~/.deadline` (override with `DEADLINE_DATA`).
+
 ## MCP server
 
 AI coding assistants can ask Deadline directly:
 
 ```bash
-claude mcp add deadline -- node /path/to/deadline/host/mcp/server.js
+claude mcp add deadline -- npx -y github:GodlyDeveloper1/deadline mcp
 ```
 
 Tools: `why_missed_deadline`, `list_runs`, `compare_runs`, `check_timing_budget`, `get_trace_window`. For example, ask: *"why did armctl miss its deadline?"*
@@ -168,7 +197,7 @@ Tools: `why_missed_deadline`, `list_runs`, `compare_runs`, `check_timing_budget`
    - **Otherwise:** execution overrun.
 4. **Group.** Misses caused by the same blocking event count as one episode. Episodes are grouped by cause and by the threads involved.
 
-The unit tests (`host/test`) cover the parser, the diagnosis with and without probe events, and the budget checks. They run on **synthetic** traces from `host/tools/synth.js`, which is a simulator, not QNX. Real captures from QNX 8.0 live in `samples/`.
+The unit tests (`host/test`) cover the parser, the diagnosis with and without probe events, all five bug-zoo presets (each miss attributed to the right cause), and the budget checks. They run on **synthetic** traces from `host/tools/synth.js`, which is a simulator, not QNX. Real captures from QNX 8.0 live in `samples/`.
 
 ## Limitations
 

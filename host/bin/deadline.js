@@ -16,6 +16,9 @@ const ROOT = path.join(__dirname, '..');
 const REPO = path.join(ROOT, '..');
 server.loadEnv(path.join(REPO, '.env'));
 server.loadEnv(path.join(ROOT, '.env'));
+// Data dir: host/data in a git checkout, ~/.deadline when run through npx.
+const DATA = process.env.DEADLINE_DATA || (fs.existsSync(path.join(REPO, '.git')) ? path.join(ROOT, 'data') : path.join(os.homedir(), '.deadline'));
+process.env.DEADLINE_DATA = DATA;
 
 const HELP = `deadline - find out why your real-time system missed its deadline
 
@@ -103,7 +106,7 @@ async function main() {
       }
       extra.push(fx);
     }
-    server.start({ port: +(o.port || 8080), ingestPort: +(o.ingest || 7878), dataDir: o.data || path.join(ROOT, 'data'), extraRoots: extra });
+    server.start({ port: +(o.port || 8080), ingestPort: +(o.ingest || 7878), dataDir: o.data || DATA, extraRoots: extra });
     return;
   }
   if (cmd === 'mcp') return require('../mcp/server').main();

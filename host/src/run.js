@@ -1,7 +1,5 @@
 'use strict';
 // Loads a captured run directory (meta.json, cycles.csv, trace.txt) and analyses it.
-const fs = require('fs');
-const path = require('path');
 const { parseTraceprinter } = require('./traceparse');
 const { parseCycles, computeStats } = require('./stats');
 const { buildModel } = require('./model');
@@ -9,25 +7,30 @@ const { diagnose } = require('./diagnose');
 
 const cache = new Map();
 
-function readIf(p) { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } }
 
-function loadRun(dir) {
-  const st = fs.statSync(dir);
-  const hit = cache.get(dir);
-  if (hit && hit.mtime === st.mtimeMs) return hit.run;
-  const meta = JSON.parse(readIf(path.join(dir, 'meta.json')) || '{}');
-  const csv = readIf(path.join(dir, 'cycles.csv'));
-  const txt = readIf(path.join(dir, 'trace.txt'));
+// Pure analysis of one run's files (works in Node and in the browser).
+function analyzeFiles({ meta: metaText, cycles: csv, trace: txt }, id, dir) {
+  const meta = typeof metaText === 'string' ? JSON.parse(metaText || '{}') : (metaText || {});
   const cycles = csv ? parseCycles(csv) : [];
   const trace = txt ? parseTraceprinter(txt, { cyclesPerSec: meta.cycles_per_sec }) : null;
   const model = buildModel({ meta, cycles, trace });
   const deadlineUs = meta.deadline_us || meta.period_us || 1000;
   const stats = computeStats(cycles.length ? cycles : model.alignedCycles, deadlineUs);
   const diagnosis = trace ? diagnose(model) : { findings: [], perMiss: [], summary: 'No kernel trace in this run (timing only).', missesInTrace: 0 };
-  const run = {
-    id: path.basename(dir), dir, meta, stats, diagnosis, model, events: trace ? trace.events : [],
+  return {
+    id, dir, meta, stats, diagnosis, model, events: trace ? trace.events : [],
     trace: trace ? { events: trace.events.length, cps: trace.cps, warnings: trace.warnings, durationNs: model.tEnd, aligned: model.alignedCycles.length, alignSamples: model.alignSamples } : null,
   };
+}
+
+function loadRun(dir) {
+  const fs = require('fs');
+  const path = require('path');
+  const readIf = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+  const st = fs.statSync(dir);
+  const hit = cache.get(dir);
+  if (hit && hit.mtime === st.mtimeMs) return hit.run;
+  const run = analyzeFiles({ meta: readIf(path.join(dir, 'meta.json')), cycles: readIf(path.join(dir, 'cycles.csv')), trace: readIf(path.join(dir, 'trace.txt')) }, path.basename(dir), dir);
   cache.set(dir, { mtime: st.mtimeMs, run });
   return run;
 }
@@ -96,4 +99,4 @@ function excerpt(run, a, b, max = 120) {
   return out.join('\n');
 }
 
-module.exports = { loadRun, summarize, timeline, excerpt };
+module.exports = { loadRun, analyzeFiles, summarize, timeline, excerpt };

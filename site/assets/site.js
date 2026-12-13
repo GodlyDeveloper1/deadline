@@ -123,6 +123,25 @@
     }, { threshold: 0.4 }).observe(term);
   }
 
+  // ---- bug zoo: live results from the same runs the demo opens
+  const zoo = document.getElementById('zoo-grid');
+  if (zoo) {
+    const NAMES = { priority_inversion: 'priority inversion', long_blocking: 'long blocking', cpu_starvation: 'CPU starvation', execution_overrun: 'execution overrun', interrupt_storm: 'interrupt storm', late_release: 'late release' };
+    fetch('/zoo.json').then((r) => r.json()).then((runs) => {
+      let synthetic = false;
+      zoo.querySelectorAll('[data-scn]').forEach((card) => {
+        const r = runs.find((x) => (x.scenario || x.id).includes(card.dataset.scn));
+        if (!r) return;
+        synthetic = synthetic || r.synthetic;
+        card.href = '/app/#run=' + encodeURIComponent(r.id);
+        card.querySelector('.res').innerHTML = r.misses
+          ? `<b>${r.misses.toLocaleString('en-US')}</b>missed deadlines<br><span class="tick">diagnosed: ${NAMES[r.top] || r.top}</span>`
+          : `<b>0</b>missed deadlines<br><span class="tick">p99 ${r.p99} µs</span>`;
+      });
+      if (synthetic) document.getElementById('zoo-note').textContent = 'Showing simulated runs until the QNX 8.0 captures are published.';
+    }).catch(() => {});
+  }
+
   // ---- docs: highlight the section in view
   const toc = document.querySelectorAll('.toc nav a');
   if (toc.length) {

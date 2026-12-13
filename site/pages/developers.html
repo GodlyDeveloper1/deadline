@@ -36,7 +36,7 @@ for (;;) {
     <h2 class="h2 reveal d1">Ask your coding assistant: "why did armctl miss its deadline?"</h2>
     <p class="lede reveal d2"><code>deadline-mcp</code> is a Model Context Protocol server. Claude Code, Cursor and other MCP clients get structured findings (cause, threads, priorities, evidence, fix) plus the raw kernel events of the worst episode.</p>
   </div>
-<pre class="code reveal d2">$ claude mcp add deadline -- node deadline/host/mcp/server.js
+<pre class="code reveal d2">$ claude mcp add deadline -- npx -y github:GodlyDeveloper1/deadline mcp
 
 tools:
   why_missed_deadline   root cause + evidence + fix

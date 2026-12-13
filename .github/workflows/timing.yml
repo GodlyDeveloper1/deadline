@@ -5,7 +5,12 @@
 # runs on a self-hosted Linux runner labelled "qnx" with SDP 8.0 installed in ~/qnx800
 # (see README > CI). It builds the image, boots it headless, deploys, runs and checks.
 name: timing
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * *'   # daily: re-verify every published QNX capture
+  workflow_dispatch:
 
 jobs:
   analyzer:
@@ -15,12 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: cd host && npm test
-      - name: Budgets on committed QNX captures
-        run: |
-          node host/bin/deadline.js check --from samples/pi-on --max-miss-rate 0 --p99-us 600
-          ! node host/bin/deadline.js check --from samples/pi-off --max-miss-rate 0
+      - name: Re-verify every published QNX capture (bug zoo + fix)
+        run: node host/tools/verify-samples.js
+      - name: Site builds (docs, live demo bundle)
+        run: node site/build.js
 
   qnx-timing:
+    if: github.event_name != 'schedule' && vars.QNX_RUNNER == 'true'
     runs-on: [self-hosted, linux, qnx]
     timeout-minutes: 20
     steps:

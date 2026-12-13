@@ -4,7 +4,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const C = { ink: '#0C0C0B', ink2: '#151513', ink3: '#1F1F1C', line: '#2B2B27', bone: '#EFEBE0', mute: '#8F8B80', red: '#FF3B1F', blue: '#2F5BFF', yellow: '#FFD21F', grey: '#5A5850' };
 const STATE = { RUNNING: C.blue, READY: C.yellow, MUTEX: C.red };
 const IDLE = new Set(['RECEIVE', 'NANOSLEEP', 'SIGWAITINFO', 'SIGSUSPEND']);
-const api = (p, o) => fetch(p, o).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); });
+const STATIC = !!window.DeadlineStatic;
+const api = (p, o) => (STATIC ? window.DeadlineStatic.api(p, o) : fetch(p, o).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); }));
 const fmtMs = (ns) => `${(ns / 1e6).toFixed(ns < 1e7 ? 3 : 1)} ms`;
 
 let runs = [], cur = null, cmp = null, view = null, tl = null, tlReq = 0;
@@ -18,11 +19,13 @@ async function loadRuns(selectId) {
   ul.querySelectorAll('li').forEach((li) => li.onclick = () => select(li.dataset.id));
   $('#compare').innerHTML = '<option value="">—</option>' + runs.map((r) => `<option value="${esc(r.id)}">${esc(r.label)}</option>`).join('');
   $('#empty').hidden = runs.length > 0;
-  const want = selectId || (cur && cur.id) || (runs[0] && runs[0].id);
+  const hash = decodeURIComponent((location.hash.match(/run=([^&]+)/) || [])[1] || '');
+  const want = selectId || (cur && cur.id) || (runs.some((r) => r.id === hash) && hash) || (runs[0] && runs[0].id);
   if (want) select(want);
 }
 
 async function select(id) {
+  if (STATIC) history.replaceState(null, '', '#run=' + encodeURIComponent(id));
   document.querySelectorAll('#runs li').forEach((li) => li.classList.toggle('on', li.dataset.id === id));
   cur = await api(`/api/runs/${encodeURIComponent(id)}`);
   $('#run').hidden = false;
@@ -30,7 +33,10 @@ async function select(id) {
   // Auto-pick a comparison: the newest run of the same task with the opposite mutex protocol.
   const sel = $('#compare');
   if (!sel.value || sel.value === id) {
-    const other = runs.find((r) => r.id !== id && r.piEnabled !== cur.piEnabled && r.synthetic === cur.synthetic);
+    const peers = runs.filter((r) => r.id !== id && r.synthetic === cur.synthetic);
+    const other = cur.stats.misses
+      ? peers.find((r) => r.misses === 0) || peers.find((r) => r.piEnabled !== cur.piEnabled)
+      : peers.find((r) => r.misses > 0 && /inversion|pi-off/.test(r.scenario || r.id)) || peers.find((r) => r.misses > 0);
     sel.value = other ? other.id : '';
   }
   cmp = sel.value ? await api(`/api/runs/${encodeURIComponent(sel.value)}`) : null;
@@ -335,7 +341,11 @@ async function runBudget() {
 }
 
 // ---------- report, upload, live
-$('#btn-report').onclick = () => cur && window.open(`/api/runs/${encodeURIComponent(cur.id)}/report${cmp ? '?compare=' + encodeURIComponent(cmp.id) : ''}`, '_blank');
+$('#btn-report').onclick = async () => {
+  if (!cur) return;
+  if (STATIC) { const r = await api(`/api/runs/${encodeURIComponent(cur.id)}/report${cmp ? '?compare=' + encodeURIComponent(cmp.id) : ''}`); window.open(URL.createObjectURL(new Blob([r.html], { type: 'text/html' })), '_blank'); return; }
+  window.open(`/api/runs/${encodeURIComponent(cur.id)}/report${cmp ? '?compare=' + encodeURIComponent(cmp.id) : ''}`, '_blank');
+};
 const drop = $('#drop');
 ['dragover', 'dragenter'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('hover'); }));
 ['dragleave', 'drop'].forEach((ev) => document.addEventListener(ev, () => drop.classList.remove('hover')));
@@ -351,9 +361,14 @@ async function upload(list) {
   const r = await api('/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(files) });
   loadRuns(r.id);
 }
-const es = new EventSource('/api/events');
-es.onopen = () => $('#live').classList.add('on');
-es.onerror = () => $('#live').classList.remove('on');
-es.addEventListener('run', (e) => loadRuns(JSON.parse(e.data).id));
+if (STATIC) {
+  $('#live').classList.add('on');
+  $('#live span').textContent = window.DeadlineStatic.banner;
+} else {
+  const es = new EventSource('/api/events');
+  es.onopen = () => $('#live').classList.add('on');
+  es.onerror = () => $('#live').classList.remove('on');
+  es.addEventListener('run', (e) => loadRuns(JSON.parse(e.data).id));
+}
 window.addEventListener('resize', () => { if (!cur) return; drawStrip(); drawHist(); drawTL(); });
 loadRuns();

@@ -8,7 +8,7 @@ const path = require('path');
 const SITE = __dirname;
 const REPO = path.join(SITE, '..');
 const OUT = path.join(SITE, 'dist');
-const NAV = [['/developers', 'For developers'], ['/teams', 'For teams & CI'], ['/safety', 'For safety engineers'], ['/docs', 'Docs'], ['/codelab', 'Codelab']];
+const NAV = [['/app/', 'Live demo'], ['/developers', 'For developers'], ['/teams', 'For teams & CI'], ['/safety', 'For safety engineers'], ['/docs', 'Docs'], ['/codelab', 'Codelab']];
 const GH = 'https://github.com/GodlyDeveloper1/deadline';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -119,7 +119,7 @@ ${body.includes('class="mermaid"') ? '<script type="module">import m from "https
 }
 
 function docPage(file, route, title, desc, kicker) {
-  const { html, toc } = md(fs.readFileSync(path.join(REPO, file), 'utf8').replace(/^# .*\n/, ''));
+  const { html, toc } = md(fs.readFileSync(path.join(REPO, file), 'utf8').replace(/^# .*\n/, '').replace(/^\[!\[.*\n/m, ''));
   const h1 = fs.readFileSync(path.join(REPO, file), 'utf8').match(/^# (.*)/)[1];
   return layout({
     title, desc, active: route, cls: 'paper',
@@ -143,4 +143,52 @@ for (const f of fs.readdirSync(path.join(SITE, 'pages'))) {
 }
 fs.writeFileSync(path.join(OUT, 'docs.html'), docPage('README.md', '/docs', 'Docs — Deadline', 'Build, run and integrate Deadline on QNX 8.0.', 'Documentation'));
 fs.writeFileSync(path.join(OUT, 'codelab.html'), docPage('CODELAB.md', '/codelab', 'Codelab: find a priority inversion on QNX in 15 minutes — Deadline', 'A hands-on QNX 8.0 codelab.', 'Codelab · 15 min'));
-console.log('built', fs.readdirSync(OUT).join(' '));
+
+// ---------- live demo: the real web app + analyzer running in the browser (dist/app)
+const HOST = path.join(REPO, 'host');
+function bundle(mods) {
+  let out = '(function(){var defs={},cache={};function req(n){n=n.split("/").pop().replace(/\\.js$/,"");if(cache[n])return cache[n].exports;var m=cache[n]={exports:{}};defs[n](m,m.exports,req);return m.exports;}\n';
+  for (const m of mods) out += `defs[${JSON.stringify(m)}]=function(module,exports,require){\n${fs.readFileSync(path.join(HOST, 'src', m + '.js'), 'utf8')}\n};\n`;
+  out += 'var run=req("run"),E={analyzeFiles:run.analyzeFiles,summarize:run.summarize,timeline:run.timeline,excerpt:run.excerpt,check:req("check").check,explain:req("explain").explain,report:req("report").report};window.DeadlineEngine=E;})();\n';
+  return out;
+}
+const APP = path.join(OUT, 'app');
+fs.mkdirSync(path.join(APP, 'data'), { recursive: true });
+fs.writeFileSync(path.join(APP, 'engine.js'), bundle(['traceparse', 'stats', 'model', 'diagnose', 'run', 'check', 'explain', 'report']));
+for (const f of ['app.js', 'app.css', 'icon.svg', 'static-api.js']) fs.copyFileSync(path.join(HOST, 'web', f), path.join(APP, f));
+let html = fs.readFileSync(path.join(HOST, 'web', 'index.html'), 'utf8')
+  .replace('href="/icon.svg"', 'href="icon.svg"').replace('href="/app.css"', 'href="app.css"')
+  .replace('<script src="/app.js"></script>', '<script src="engine.js"></script>\n<script src="static-api.js"></script>\n<script src="app.js"></script>')
+  .replace('<title>Deadline — why did it miss?</title>', '<title>Live demo — Deadline</title>');
+fs.writeFileSync(path.join(APP, 'index.html'), html);
+
+// Runs: every real capture in samples/; if there are none yet, the synthetic bug zoo (clearly labelled).
+const { analyzeFiles, summarize } = require(path.join(HOST, 'src', 'run.js'));
+const sources = [];
+const SAMPLES = path.join(REPO, 'samples');
+if (fs.existsSync(SAMPLES)) for (const d of fs.readdirSync(SAMPLES)) {
+  const dir = path.join(SAMPLES, d);
+  if (!fs.existsSync(path.join(dir, 'meta.json'))) continue;
+  const rd = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null);
+  sources.push({ id: d, files: { meta: rd('meta.json'), cycles: rd('cycles.csv'), trace: rd('trace.txt') } });
+}
+if (!sources.length) {
+  const { simulate } = require(path.join(HOST, 'tools', 'synth.js'));
+  for (const sc of ['inversion', 'longcs', 'starve', 'overrun', 'healthy']) {
+    const r = simulate({ scenario: sc, seconds: 3 });
+    sources.push({ id: `synthetic-${sc}`, files: { meta: JSON.stringify(r.meta), cycles: r.csv, trace: r.trace } });
+  }
+}
+const index = [];
+sources.forEach((src, i) => {
+  const s = summarize(analyzeFiles(src.files, src.id));
+  const dir = path.join(APP, 'data', src.id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'meta.json'), src.files.meta);
+  if (src.files.cycles) fs.writeFileSync(path.join(dir, 'cycles.csv'), src.files.cycles);
+  if (src.files.trace) fs.writeFileSync(path.join(dir, 'trace.txt'), src.files.trace);
+  index.push({ id: src.id, label: s.label, synthetic: s.synthetic, scenario: s.scenario, piEnabled: s.piEnabled, cycles: s.stats.cycles, misses: s.stats.misses, p99: s.stats.response.p99, summary: s.diagnosis.summary, top: s.diagnosis.findings[0] ? s.diagnosis.findings[0].kind : null, mtime: sources.length - i });
+});
+fs.writeFileSync(path.join(APP, 'data', 'index.json'), JSON.stringify(index));
+fs.writeFileSync(path.join(OUT, 'zoo.json'), JSON.stringify(index.map(({ id, label, synthetic, scenario, misses, cycles, p99, top, summary }) => ({ id, label, synthetic, scenario, misses, cycles, p99, top, summary }))));
+console.log('built', fs.readdirSync(OUT).join(' '), '| demo runs:', index.map((r) => r.id).join(', '));

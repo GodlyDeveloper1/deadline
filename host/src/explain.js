@@ -49,24 +49,25 @@ function offline(summary, finding) {
 }
 
 async function explain(summary, finding, windowText) {
+  const env = typeof process !== 'undefined' && process.env ? process.env : {};
   const prompt = promptFor(summary, finding || { title: 'none', evidence: [], threads: [], fix: { summary: '' }, misses: 0, episodes: 0, worstUs: 0 }, windowText);
   try {
     if (!finding) return offline(summary, null);
-    if (process.env.ANTHROPIC_API_KEY) {
+    if (env.ANTHROPIC_API_KEY) {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: process.env.DEADLINE_MODEL || 'claude-sonnet-5-5', max_tokens: 900, messages: [{ role: 'user', content: prompt }] }),
+        headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: env.DEADLINE_MODEL || 'claude-sonnet-5-5', max_tokens: 900, messages: [{ role: 'user', content: prompt }] }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ? j.error.message : r.statusText);
       return { source: 'anthropic', text: j.content.map((c) => c.text || '').join('') };
     }
-    if (process.env.OPENAI_API_KEY) {
+    if (env.OPENAI_API_KEY) {
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: JSON.stringify({ model: process.env.DEADLINE_MODEL || 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }] }),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
+        body: JSON.stringify({ model: env.DEADLINE_MODEL || 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }] }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ? j.error.message : r.statusText);

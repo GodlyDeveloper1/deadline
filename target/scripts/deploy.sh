@@ -17,7 +17,7 @@ echo "==> building for $ARCH"
 make ARCH="$ARCH"
 echo "==> target $IP:$REMOTE  (root password on mkqnximage images is 'root' unless you set --ssh-ident)"
 ssh $O root@"$IP" "mkdir -p $REMOTE"
-FILES=(build/$ARCH/armctl build/$ARCH/deadline-agent scripts/run-demo.sh)
+FILES=(build/$ARCH/armctl build/$ARCH/deadline-agent scripts/run-demo.sh scripts/run-zoo.sh)
 if ! ssh $O root@"$IP" 'command -v tracelogger >/dev/null && command -v traceprinter >/dev/null'; then
   echo "==> image has no tracelogger/traceprinter; copying them from the SDP"
   for f in tracelogger traceprinter; do FILES+=("$(find "$QNX_TARGET/$ARCH" -type f -name $f | head -1)"); done

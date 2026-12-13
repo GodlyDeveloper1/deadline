@@ -174,3 +174,13 @@ body.paper .nav .btn{background:var(--ink);color:var(--bone)}
   .doc{grid-template-columns:1fr}.toc{position:static}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+.zoo .cause{text-decoration:none;display:flex;flex-direction:column}
+.zoo .cmd{font:500 12px var(--mono);color:var(--mute);margin-top:18px}
+.zoo .cause:hover .cmd{color:var(--ink)}
+.zoo .cause h4{margin-top:10px}
+.zoo .res{margin-top:auto;padding-top:18px;font:600 13px var(--mono)}
+.zoo .res b{display:block;font-size:30px;letter-spacing:-.04em}
+.zoo .res .tick{display:inline-block;background:var(--bone);color:var(--ink);padding:1px 6px;margin-top:6px;font-size:11px}
+.zoo .cause:hover .res .tick{background:var(--ink);color:var(--red)}
+.zoo-note,.muted-mono{font:12px var(--mono);color:var(--mute);margin:16px 0 0}
+.muted-mono{align-self:center}

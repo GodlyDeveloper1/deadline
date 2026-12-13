@@ -1,0 +1,29 @@
+{
+  "name": "deadline-qnx",
+  "version": "1.0.0",
+  "description": "Find out why your real-time system missed its deadline. QNX 8.0 kernel-trace diagnosis, timing CI and an MCP server.",
+  "license": "Apache-2.0",
+  "repository": "github:GodlyDeveloper1/deadline",
+  "bin": {
+    "deadline-qnx": "host/bin/deadline.js",
+    "deadline": "host/bin/deadline.js",
+    "deadline-mcp": "host/mcp/server.js"
+  },
+  "files": [
+    "host/bin",
+    "host/src",
+    "host/web",
+    "host/mcp",
+    "host/tools",
+    "samples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "cd host && npm test",
+    "verify": "node host/tools/verify-samples.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

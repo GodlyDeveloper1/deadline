@@ -109,8 +109,22 @@ function diagnose(model) {
         const ownerSt = timeByState(owner, s.t0, s.t1);
         const ownerCpu = (owner.segs.find((x) => x.s === 'RUNNING' && x.t1 > s.t0 && x.t0 < s.t1) || {}).cpu ?? tCpu;
         const intr = runnersOn(model, ownerCpu, s.t0, s.t1, new Set([ownerKey, tgt.key]));
+        // Threads above the deadline thread's own priority are starvation, not inversion.
+        const above = [...intr.entries()].filter(([k]) => prio(k) != null && tgt.prio != null && prio(k) >= tgt.prio).sort((x, y) => y[1] - x[1]);
+        const aboveNs = above.reduce((acc, [, v]) => acc + v, 0);
+        if (aboveNs > dur * 0.3) {
+          causes.push({
+            kind: 'cpu_starvation', ns: dur, epKey: `st:${above.map((h) => h[0]).join(',')}:${Math.floor(a / 1e8)}`,
+            target: name(tgt.key), targetPrio: tgt.prio, hogs: above.slice(0, 3).map(([k]) => name(k)),
+            maxHogPrio: Math.max(...above.map(([k]) => prio(k) || 0)),
+            evidence: [`${at(s.t0)}  ${label(tgt.key)} waited on a mutex held by ${label(ownerKey)}`,
+              ...above.slice(0, 3).map(([k, v]) => `${label(k)} (above ${name(tgt.key)}) held CPU ${ownerCpu} for ${ms(v)} ms, so neither could run`)],
+            window: [s.t0, s.t1], threads: [tgt.key, ownerKey, ...above.slice(0, 3).map(([k]) => k)],
+          });
+          continue;
+        }
         const intruders = [...intr.entries()]
-          .filter(([k]) => prio(k) == null || owner.prio == null || prio(k) > owner.prio)
+          .filter(([k]) => prio(k) == null || owner.prio == null || (prio(k) > owner.prio && (tgt.prio == null || prio(k) < tgt.prio)))
           .sort((x, y) => y[1] - x[1]);
         const intrNs = intruders.reduce((acc, [, v]) => acc + v, 0);
         const inverted = (owner.prio == null || tgt.prio == null || owner.prio < tgt.prio) && intrNs > dur * 0.3 && (ownerSt.READY || 0) > dur * 0.3;
@@ -153,7 +167,7 @@ function diagnose(model) {
 
     // 2. CPU starvation: ready but someone else had the CPU.
     const readyNs = st.READY || 0;
-    if (readyNs > deadlineNs * 0.3 && !causes.length) {
+    if (readyNs > deadlineNs * 0.3) {
       const who = new Map();
       for (const s of tgt.segs) {
         if (s.s !== 'READY' || s.t1 <= a || s.t0 >= b) continue;
@@ -190,16 +204,17 @@ function diagnose(model) {
 
     // 4. Late release with nothing else to blame.
     const latNs = c.wake - c.release;
-    if (!causes.length && latNs > deadlineNs * 0.5) {
+    const recvNs = (st.RECEIVE || 0) + (st.NANOSLEEP || 0);
+    if (latNs > deadlineNs * 0.5 && recvNs > latNs * 0.6) {
       causes.push({
-        kind: 'late_release', ns: latNs, epKey: `lr:${Math.floor(a / 1e8)}`, target: name(tgt.key), latencyUs: us(latNs),
+        kind: 'late_release', ns: recvNs, epKey: `lr:${Math.floor(a / 1e8)}`, target: name(tgt.key), latencyUs: us(latNs),
         evidence: [`${name(tgt.key)} should have started at ${at(c.release)} but started at ${at(c.wake)}`],
         window: [a, b], threads: [tgt.key],
       });
     }
 
     // 5. Its own work.
-    if (!causes.length) {
+    if ((st.RUNNING || 0) > deadlineNs * 0.6 || !causes.length) {
       causes.push({
         kind: 'execution_overrun', ns: st.RUNNING || 0, epKey: `ov:${c.seq}`, target: name(tgt.key),
         runUs: us(st.RUNNING || 0), deadlineUs: us(deadlineNs),

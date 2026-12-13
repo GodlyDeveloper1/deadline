@@ -44,8 +44,32 @@
 static struct {
     unsigned period_us, deadline_us, seconds, cpu;
     unsigned work_us, cs_us, logger_ms, hog_us, hog_ms;
-    int inherit, quiet;
-} cfg = { 1000, 0, 10, 0, 120, 400, 3, 4000, 20, 0, 0 };
+    int inherit, quiet, hog_prio;
+    const char *scenario;
+} cfg = { 1000, 0, 10, 0, 120, 400, 3, 4000, 20, 0, 0, PRIO_HOG, NULL };
+
+/*
+ * Bug zoo: one deliberately broken configuration per root cause Deadline detects.
+ * Put -x first; later flags override the preset.
+ */
+static int apply_scenario(const char *name)
+{
+    if (!strcmp(name, "inversion")) {        /* PRIO_NONE mutex + medium-priority burst */
+        cfg.inherit = 0;
+    } else if (!strcmp(name, "longcs")) {    /* inheritance on, but logger holds the lock 1.5 ms */
+        cfg.inherit = 1; cfg.cs_us = 1500; cfg.logger_ms = 6;
+    } else if (!strcmp(name, "starve")) {    /* a higher-priority thread keeps the CPU */
+        cfg.inherit = 1; cfg.hog_prio = 60; cfg.hog_us = 3000; cfg.hog_ms = 30;
+    } else if (!strcmp(name, "overrun")) {   /* the control step itself is too long */
+        cfg.inherit = 1; cfg.work_us = 1300; cfg.cs_us = 50;
+    } else if (!strcmp(name, "healthy")) {   /* the fix: QNX default PTHREAD_PRIO_INHERIT */
+        cfg.inherit = 1;
+    } else {
+        return -1;
+    }
+    cfg.scenario = name;
+    return 0;
+}
 
 static pthread_mutex_t joints_mtx;
 static volatile int running = 1;
@@ -168,7 +192,7 @@ static void *hog_main(void *arg)
 {
     (void)arg;
     pin_to_cpu(cfg.cpu);
-    dl_probe_thread(ring, "hog", PRIO_HOG, 0);
+    dl_probe_thread(ring, "hog", cfg.hog_prio, 0);
     struct timespec nap = { 0, (long)cfg.hog_ms * 1000000L };
     double acc = 1.0;
     while (running) {
@@ -198,18 +222,21 @@ static void on_signal(int s) { (void)s; running = 0; }
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: armctl [-i|-n] [-s seconds] [-p period_us] [-d deadline_us] [-c cpu]\n"
+        "usage: armctl [-x scenario] [-i|-n] [-P hog_prio] [-s seconds] [-p period_us] [-d deadline_us] [-c cpu]\n"
         "              [-w work_us] [-L logger_cs_us] [-l logger_ms] [-H hog_us] [-h hog_ms] [-q]\n"
         "  -n  mutex protocol PTHREAD_PRIO_NONE    (bug: priority inversion)  [default]\n"
-        "  -i  mutex protocol PTHREAD_PRIO_INHERIT (fix)\n");
+        "  -i  mutex protocol PTHREAD_PRIO_INHERIT (fix)\n"
+        "  -x  bug zoo preset: inversion | longcs | starve | overrun | healthy\n");
     exit(2);
 }
 
 int main(int argc, char **argv)
 {
     int c;
-    while ((c = getopt(argc, argv, "ins:p:d:c:w:L:l:H:h:q")) != -1) {
+    while ((c = getopt(argc, argv, "x:inP:s:p:d:c:w:L:l:H:h:q")) != -1) {
         switch (c) {
+        case 'x': if (apply_scenario(optarg) != 0) usage(); break;
+        case 'P': cfg.hog_prio = atoi(optarg); break;
         case 'i': cfg.inherit = 1; break;
         case 'n': cfg.inherit = 0; break;
         case 's': cfg.seconds = (unsigned)atoi(optarg); break;
@@ -237,7 +264,7 @@ int main(int argc, char **argv)
     pthread_mutexattr_destroy(&ma);
 
     char scenario[64];
-    snprintf(scenario, sizeof(scenario), "%s", cfg.inherit ? "pi-on" : "pi-off");
+    snprintf(scenario, sizeof(scenario), "%s", cfg.scenario ? cfg.scenario : cfg.inherit ? "pi-on" : "pi-off");
     ring = dl_probe_open("armctl", scenario, cfg.period_us, cfg.deadline_us, cfg.inherit);
     if (!ring) fprintf(stderr, "armctl: running without the probe ring\n");
 
@@ -248,13 +275,13 @@ int main(int argc, char **argv)
     pthread_setschedparam(pthread_self(), SCHED_FIFO, &mp);
 
     if (!cfg.quiet)
-        printf("armctl: %u us period, %u us deadline, mutex %s, cpu %u, %u s\n",
-               cfg.period_us, cfg.deadline_us,
+        printf("armctl: scenario %s, %u us period, %u us deadline, mutex %s, cpu %u, %u s\n",
+               scenario, cfg.period_us, cfg.deadline_us,
                cfg.inherit ? "PTHREAD_PRIO_INHERIT" : "PTHREAD_PRIO_NONE",
                cfg.cpu, cfg.seconds);
 
     pthread_t t_log = start_thread(logger_main, PRIO_LOGGER);
-    pthread_t t_hog = start_thread(hog_main, PRIO_HOG);
+    pthread_t t_hog = start_thread(hog_main, cfg.hog_prio);
     pthread_t t_ctl = start_thread(ctl_main, PRIO_CTL);
     (void)t_log; (void)t_hog; (void)t_ctl;
 
