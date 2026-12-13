@@ -51,7 +51,7 @@ function timeline(run, from, to, maxSegs = 30000) {
   const minDur = (t1 - t0) / 4000; // drop sub-pixel segments on wide views
   const rel = new Set([m.targetKey]);
   for (const f of run.diagnosis.findings) for (const th of f.threads) rel.add(th.key);
-  const ths = [...m.threads.values()].filter((t) => t.segs.length)
+  const ths = [...m.threads.values()].filter((t) => t.segs.length && t.name !== 'idle')
     .sort((a, b) => (rel.has(b.key) - rel.has(a.key)) || (b.runNs - a.runNs)).slice(0, 12);
   const pick = (segs, map) => {
     const out = [];

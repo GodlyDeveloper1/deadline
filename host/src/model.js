@@ -105,7 +105,7 @@ function buildModel({ meta = {}, cycles = [], trace }) {
     }
   }
   for (const th of threads.values()) {
-    if (!th.name) th.name = `${procNames.get(th.pid) || 'pid ' + th.pid}/${th.tid}`;
+    if (!th.name) th.name = th.pid === 1 && th.prio === 0 ? 'idle' : `${procNames.get(th.pid) || 'pid ' + th.pid}/${th.tid}`;
     th.proc = procNames.get(th.pid) || null;
     th.runNs = th.segs.filter((s) => s.s === 'RUNNING').reduce((a, s) => a + (s.t1 - s.t0), 0);
     delete th.cur;

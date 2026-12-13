@@ -1,0 +1,44 @@
+# "Unit tests for timing": fail the build when a QNX real-time task misses its deadline.
+#
+# Job 1 (hosted runner) tests the Deadline analyzer itself.
+# Job 2 runs the workload on real QNX 8.0 in QEMU. QNX SDP 8.0 needs a licence, so it
+# runs on a self-hosted Linux runner labelled "qnx" with SDP 8.0 installed in ~/qnx800
+# (see README > CI). It builds the image, boots it headless, deploys, runs and checks.
+name: timing
+on: [push, pull_request]
+
+jobs:
+  analyzer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: cd host && npm test
+      - name: Budgets on committed QNX captures
+        run: |
+          node host/bin/deadline.js check --from samples/pi-on --max-miss-rate 0 --p99-us 600
+          ! node host/bin/deadline.js check --from samples/pi-off --max-miss-rate 0
+
+  qnx-timing:
+    runs-on: [self-hosted, linux, qnx]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build target and boot QNX 8.0 in QEMU
+        run: |
+          source ~/qnx800/qnxsdp-env.sh
+          SSH_IDENT=$HOME/.ssh/id_ed25519.pub ./target/image/build-image.sh "$RUNNER_TEMP/qnxvm"
+          echo "QNX_IP=$(cd $RUNNER_TEMP/qnxvm && mkqnximage --getip)" >> "$GITHUB_ENV"
+      - name: Deploy
+        run: source ~/qnx800/qnxsdp-env.sh && QNX_IP=$QNX_IP ./target/scripts/deploy.sh
+      - name: deadline check (armctl, 10 s at 1 kHz)
+        run: |
+          node host/bin/deadline.js check --target "$QNX_IP" \
+            --max-miss-rate 0 --p99-us 600 --report timing-report.html -- armctl -i -s 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: timing-report, path: timing-report.html }
+      - name: Stop VM
+        if: always()
+        run: source ~/qnx800/qnxsdp-env.sh && cd $RUNNER_TEMP/qnxvm && mkqnximage --stop

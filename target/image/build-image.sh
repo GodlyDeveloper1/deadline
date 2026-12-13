@@ -10,6 +10,6 @@ make -C "$ROOT" ARCH=x86_64
 mkdir -p "$VMDIR/local/snippets"
 sed "s#@ROOT@#$ROOT#g" "$ROOT/image/data_files.custom.in" > "$VMDIR/local/snippets/data_files.custom"
 cd "$VMDIR"
-mkqnximage --type=qemu --arch=x86_64 --hostname=deadline --clean --build --force
+mkqnximage --type=qemu --arch=x86_64 --hostname=deadline ${SSH_IDENT:+--ssh-ident=$SSH_IDENT} --clean --build --force
 mkqnximage --run=-h
 echo "VM IP: $(mkqnximage --getip)"

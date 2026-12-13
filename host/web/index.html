@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadline — why did it miss?</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h4l2-7 4 14 3-10 2 3h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l3.5 3.5M15.5 15.5 19 19M19 5l-3.5 3.5M8.5 15.5 5 19" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6z M14 2v5h5 M9 13h7 M9 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<header class="bar">
+  <a class="brand" href="/"><svg><use href="#i-wave"/></svg><span>Deadline</span></a>
+  <div class="live" id="live"><i></i><span>agent ingest tcp/7878</span></div>
+  <div class="bar-r">
+    <label class="sel">compare with <select id="compare"><option value="">—</option></select></label>
+    <button class="btn ghost" id="btn-report"><svg><use href="#i-doc"/></svg>Timing report</button>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="rail">
+    <div class="rail-h">Runs</div>
+    <ul id="runs"></ul>
+    <label class="drop" id="drop">
+      <svg><use href="#i-upload"/></svg>
+      <span>Drop <b>meta.json</b>, <b>cycles.csv</b> and <b>trace.txt</b> from deadline-agent</span>
+      <input type="file" id="files" multiple hidden>
+    </label>
+  </aside>
+
+  <section class="main" id="main">
+    <div class="empty" id="empty">
+      <svg class="big"><use href="#i-plug"/></svg>
+      <h2>Waiting for a capture</h2>
+      <p>On the QNX target run<br><code>deadline-agent -H &lt;this-host&gt;:7878 -- armctl -n</code><br>and the run appears here the moment the trace lands.</p>
+    </div>
+
+    <div id="run" hidden>
+      <section class="verdict">
+        <div class="tag" id="v-tag"></div>
+        <h1 id="v-title"></h1>
+        <p class="sub" id="v-sub"></p>
+        <div class="kpis" id="kpis"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h3>Response time per cycle</h3><span class="hint" id="strip-hint"></span></div>
+        <canvas id="strip" height="120"></canvas>
+      </section>
+
+      <section class="panel">
+        <div class="ph">
+          <h3>Scheduler timeline</h3>
+          <div class="legend">
+            <span><i class="s-run"></i>running</span><span><i class="s-ready"></i>ready</span>
+            <span><i class="s-mutex"></i>blocked on mutex</span><span><i class="s-block"></i>other blocked</span>
+            <span><i class="s-miss"></i>missed deadline</span>
+          </div>
+          <div class="tools">
+            <button class="btn small" id="btn-worst"><svg><use href="#i-target"/></svg>Worst miss</button>
+            <button class="btn small ghost" id="btn-fit"><svg><use href="#i-fit"/></svg>Fit</button>
+          </div>
+        </div>
+        <div class="tl-wrap"><canvas id="tl"></canvas><div class="tip" id="tip" hidden></div></div>
+        <p class="hint">Scroll to zoom, drag to pan. Times are ms from the start of the captured kernel trace.</p>
+      </section>
+
+      <section class="findings" id="findings"></section>
+
+      <section class="grid2">
+        <div class="panel">
+          <div class="ph"><h3>Distribution</h3><span class="hint" id="hist-hint">log scale</span></div>
+          <canvas id="hist" height="220"></canvas>
+          <div class="cmp" id="cmp"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><h3>Timing budget</h3><span class="hint">the same check CI runs</span></div>
+          <form class="budget" id="budget">
+            <label>max miss rate <span><input name="maxMissRate" value="0" inputmode="decimal"> %</span></label>
+            <label>p99 response <span><input name="p99Us" value="600" inputmode="numeric"> µs</span></label>
+            <label>p99 jitter <span><input name="jitterP99Us" value="" placeholder="off" inputmode="numeric"> µs</span></label>
+            <button class="btn">Run check</button>
+          </form>
+          <div id="budget-out"></div>
+          <pre class="cli" id="budget-cli"></pre>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer" hidden>
+  <div class="dh"><svg><use href="#i-spark"/></svg><h3>Explanation</h3><button class="btn small ghost" id="drawer-x"><svg><use href="#i-x"/></svg></button></div>
+  <div class="dsrc" id="d-src"></div>
+  <div class="dbody" id="d-body"></div>
+</aside>
+
+<script src="/app.js"></script>
+</body>
+</html>
