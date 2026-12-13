@@ -60,4 +60,4 @@ QNX's defaults are good: mutexes inherit priority unless you tell them not to. T
 
 QNX SDP 8.0 · QNX OS 8.0 · qcc · mkqnximage · QEMU · tracelogger · traceprinter · C · Node.js · MCP · GitHub Actions · Vercel
 
-**Links:** GitHub `https://github.com/GodlyDeveloper1/deadline` · Site `https://<your-vercel-domain>` · Codelab `/codelab`
+**Links:** GitHub `https://github.com/GodlyDeveloper1/deadline` · Site `https://deadline-sandy-ten.vercel.app` · Codelab `https://deadline-sandy-ten.vercel.app/codelab`
