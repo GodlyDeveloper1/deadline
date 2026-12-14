@@ -67,7 +67,7 @@ static double hist_pct(const uint32_t *h, uint64_t n, double p)
     return (double)(HIST_N * HIST_BUCKET_US);
 }
 
-static pid_t spawn(const char *file, char *const argv[])
+static pid_t start_proc(const char *file, char *const argv[])
 {
     pid_t pid;
     int rc = posix_spawnp(&pid, file, NULL, NULL, argv, environ);
@@ -80,7 +80,7 @@ static pid_t spawn(const char *file, char *const argv[])
 
 static int run_wait(const char *file, char *const argv[])
 {
-    pid_t p = spawn(file, argv);
+    pid_t p = start_proc(file, argv);
     if (p < 0) return -1;
     int st = 0;
     waitpid(p, &st, 0);
@@ -191,12 +191,12 @@ int main(int argc, char **argv)
         snprintf(kb, sizeof(kb), "%u", opt.kbufs);
         char *tl_argv[] = { (char *)opt.tracelogger, "-w", "-r", "-c", "-F1",
                             "-k", kb, "-f", kev, NULL };
-        tl = spawn(opt.tracelogger, tl_argv);
+        tl = start_proc(opt.tracelogger, tl_argv);
         if (tl > 0) usleep(300000); /* let tracelogger arm the kernel buffers */
     }
 
     /* 2. Workload. */
-    pid_t wl = spawn(workload[0], workload);
+    pid_t wl = start_proc(workload[0], workload);
     if (wl < 0) { stop_tracelogger(&tl); return 1; }
 
     dl_ring_t *r = NULL;
