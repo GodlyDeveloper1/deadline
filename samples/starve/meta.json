@@ -1,0 +1,24 @@
+{
+  "format": "deadline-run/1",
+  "label": "starve",
+  "task": "armctl",
+  "scenario": "starve",
+  "pid": 1146900,
+  "period_us": 20000,
+  "deadline_us": 20000,
+  "pi_enabled": true,
+  "cycles_per_sec": 2202990860,
+  "target_tid": 4,
+  "trigger_seq": 29,
+  "trigger_misses": 1,
+  "post_ms": 3000,
+  "cycles": 1001,
+  "misses": 82,
+  "os": {"sysname": "QNX", "release": "8.0.0", "version": "2026/10/30-09:10:05EDT", "machine": "x86pc", "node": "noname"},
+  "command": "armctl -x starve -p 20000 -s 20",
+  "threads": [
+    {"tid": 3, "prio": 60, "name": "hog", "target": false},
+    {"tid": 4, "prio": 50, "name": "ctl", "target": true},
+    {"tid": 2, "prio": 10, "name": "logger", "target": false}
+  ]
+}

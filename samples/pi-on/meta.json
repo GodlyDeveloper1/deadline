@@ -1,0 +1,24 @@
+{
+  "format": "deadline-run/1",
+  "label": "pi-on",
+  "task": "armctl",
+  "scenario": "pi-on",
+  "pid": 1249300,
+  "period_us": 20000,
+  "deadline_us": 20000,
+  "pi_enabled": true,
+  "cycles_per_sec": 2202990860,
+  "target_tid": 4,
+  "trigger_seq": 0,
+  "trigger_misses": 1,
+  "post_ms": 3000,
+  "cycles": 1001,
+  "misses": 0,
+  "os": {"sysname": "QNX", "release": "8.0.0", "version": "2026/10/30-09:10:05EDT", "machine": "x86pc", "node": "noname"},
+  "command": "armctl -i -p 20000 -s 20",
+  "threads": [
+    {"tid": 4, "prio": 50, "name": "ctl", "target": true},
+    {"tid": 3, "prio": 30, "name": "hog", "target": false},
+    {"tid": 2, "prio": 10, "name": "logger", "target": false}
+  ]
+}

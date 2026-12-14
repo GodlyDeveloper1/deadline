@@ -76,9 +76,14 @@ function diagnose(model) {
   if (!tgt) {
     return { findings: [], perMiss, summary: 'Deadline thread not found in the trace.', missesInTrace: misses.length };
   }
+  // The CPU the deadline thread actually runs on (most running time), not merely its first one:
+  // a thread is often created on one CPU and pinned to another with a runmask.
   const tCpu = (() => {
-    const run = tgt.segs.find((s) => s.s === 'RUNNING');
-    return run ? run.cpu : 0;
+    const byCpu = new Map();
+    for (const s of tgt.segs) if (s.s === 'RUNNING') byCpu.set(s.cpu, (byCpu.get(s.cpu) || 0) + (s.t1 - s.t0));
+    let best = 0, bestNs = -1;
+    for (const [c, ns] of byCpu) if (ns > bestNs) { best = c; bestNs = ns; }
+    return best;
   })();
 
   for (const c of misses) {
@@ -234,7 +239,7 @@ function diagnose(model) {
   // Group episodes into findings by cause + the threads involved.
   const groups = new Map();
   for (const ep of episodes.values()) {
-    const gk = `${ep.kind}|${ep.owner || ''}|${(ep.intruders || ep.hogs || ep.vectors || []).join(',')}`;
+    const gk = `${ep.kind}|${ep.owner || ''}|${(ep.intruders || ep.hogs || ep.vectors || [])[0] || ''}`; // group by the main culprit
     let g = groups.get(gk);
     if (!g) {
       g = { id: `f${groups.size + 1}`, kind: ep.kind, title: TITLES[ep.kind], episodes: 0, misses: 0, worstUs: 0,
