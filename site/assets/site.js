@@ -56,7 +56,7 @@
         g.fillStyle = '#FF3B1F';
         g.font = `600 ${Math.max(12, Math.min(16, W / 80))}px "IBM Plex Mono", monospace`;
         if (q > 0.55) {
-          g.fillText('ctl  MUTEX  4.35 ms', target.x + 14, y + lh * 0.75);
+          g.fillText('ctl  MUTEX  72.57 ms', target.x + 14, y + lh * 0.75);
           g.fillStyle = '#0C0C0B';
           g.fillRect(target.x, y + lh * 1.8, 2, lh * 1.6);
           g.font = `500 ${Math.max(12, Math.min(15, W / 90))}px "IBM Plex Mono", monospace`;
@@ -130,7 +130,7 @@
     fetch('/zoo.json').then((r) => r.json()).then((runs) => {
       let synthetic = false;
       zoo.querySelectorAll('[data-scn]').forEach((card) => {
-        const r = runs.find((x) => (x.scenario || x.id).includes(card.dataset.scn));
+        const r = runs.find((x) => (x.scenario || x.id) === card.dataset.scn) || runs.find((x) => (x.scenario || x.id).includes(card.dataset.scn));
         if (!r) return;
         synthetic = synthetic || r.synthetic;
         card.href = '/app/#run=' + encodeURIComponent(r.id);
@@ -138,7 +138,7 @@
           ? `<b>${r.misses.toLocaleString('en-US')}</b>missed deadlines<br><span class="tick">diagnosed: ${NAMES[r.top] || r.top}</span>`
           : `<b>0</b>missed deadlines<br><span class="tick">p99 ${r.p99} µs</span>`;
       });
-      if (synthetic) document.getElementById('zoo-note').textContent = 'Showing simulated runs until the QNX 8.0 captures are published.';
+      document.getElementById('zoo-note').textContent = synthetic ? 'Showing simulated runs until the QNX 8.0 captures are published.' : 'Real captures from QNX OS 8.0.0 (x86_64, QEMU), 14 Dec 2026. Re-verified daily in CI.';
     }).catch(() => {});
   }
 

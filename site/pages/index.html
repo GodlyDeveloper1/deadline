@@ -33,7 +33,7 @@
     <figure class="shot reveal">
       <div class="bar"><i></i><i></i><i></i><span>localhost:8080 · armctl -n</span></div>
       <img src="/assets/app.png" alt="Deadline web app showing a priority inversion diagnosis, response-time strip and scheduler timeline" loading="lazy">
-      <figcaption>The Deadline web app: verdict, per-cycle response time and the scheduler timeline zoomed to the worst miss. <span id="shot-note"></span></figcaption>
+      <figcaption>A real capture from QNX 8.0: <code>armctl -n</code> on QEMU x86_64. Deadline names the priority inversion and zooms the scheduler timeline to it: <code>hog</code> holds CPU 0 while <code>logger</code> sits READY holding the mutex <code>ctl</code> needs.</figcaption>
     </figure>
   </div>
 </section>
@@ -45,10 +45,10 @@
     <p class="lede reveal d2"><code>armctl</code> ships with one deliberately broken preset per root cause. Each runs on QNX 8.0 under <code>deadline-agent</code>, and Deadline has to name the cause of every single missed deadline. Click any card to open that run in the live demo.</p>
     <div class="causes zoo" id="zoo-grid">
       <a class="cause reveal d1" data-scn="inversion" href="/app/">{{icon:lock}}<code class="cmd">armctl -x inversion</code><h4>Priority inversion</h4><p>PTHREAD_PRIO_NONE mutex. A medium-priority burst preempts the lock owner.</p><div class="res"></div></a>
-      <a class="cause reveal d2" data-scn="longcs" href="/app/">{{icon:hourglass}}<code class="cmd">armctl -x longcs</code><h4>Long blocking</h4><p>Inheritance on, but the logger holds the lock for 1.5 ms of a 1 ms deadline.</p><div class="res"></div></a>
+      <a class="cause reveal d2" data-scn="longcs" href="/app/">{{icon:hourglass}}<code class="cmd">armctl -x longcs</code><h4>Long blocking</h4><p>Inheritance on, but the logger holds the lock for 1.5&times; the deadline.</p><div class="res"></div></a>
       <a class="cause reveal d3" data-scn="starve" href="/app/">{{icon:cpu}}<code class="cmd">armctl -x starve</code><h4>CPU starvation</h4><p>A priority-60 thread takes the core from the priority-50 control loop.</p><div class="res"></div></a>
-      <a class="cause reveal d4" data-scn="overrun" href="/app/">{{icon:clock}}<code class="cmd">armctl -x overrun</code><h4>Execution overrun</h4><p>The control step itself takes 1.3 ms. Nothing else to blame.</p><div class="res"></div></a>
-      <a class="cause reveal d4 ok" data-scn="healthy" href="/app/">{{icon:check}}<code class="cmd">armctl -x healthy</code><h4>The fix</h4><p>QNX's default PTHREAD_PRIO_INHERIT. Every cycle meets its deadline.</p><div class="res"></div></a>
+      <a class="cause reveal d4" data-scn="overrun" href="/app/">{{icon:clock}}<code class="cmd">armctl -x overrun</code><h4>Execution overrun</h4><p>The control step itself takes 1.3&times; the deadline. Nothing else to blame.</p><div class="res"></div></a>
+      <a class="cause reveal d4 ok" data-scn="pi-on" href="/app/">{{icon:check}}<code class="cmd">armctl -i</code><h4>The fix</h4><p>Same workload, QNX's default PTHREAD_PRIO_INHERIT. Every cycle meets its deadline.</p><div class="res"></div></a>
     </div>
     <p class="zoo-note" id="zoo-note"></p>
     <div class="row reveal"><a class="btn" href="/app/">Open the live demo {{icon:arrow}}</a><span class="muted-mono">Runs in your browser. No QNX, no install.</span></div>
@@ -62,9 +62,9 @@
       <h2 class="h2 reveal d1">Watch the jitter go flat.</h2>
       <p class="lede reveal d2">Deadline compares runs side by side: response-time histograms, p99, worst case. One line in <code>armctl.c</code> turns the spikes into a flat line, and the comparison makes that visible.</p>
       <div class="stats reveal d3" id="jit-stats">
-        <div><b>0</b><span>missed deadlines after</span></div>
+        <div><b>83 → 17 ms</b><span>worst response, real QNX 8.0</span></div>
+        <div><b>9 → 0</b><span>missed deadlines</span></div>
         <div><b>1 line</b><span>code change</span></div>
-        <div><b>1 kHz</b><span>control loop</span></div>
       </div>
     </div>
     <div class="scope reveal d2">
@@ -91,7 +91,7 @@
       <p class="lede reveal d2">Functional tests don't catch a loop that's 3 ms late once a second. <code>deadline check</code> boots your image in QEMU, runs the workload at full rate and holds it to a budget: miss rate, p99 response, wake jitter. The exit code goes red, and a timing report comes out as evidence.</p>
       <div class="row reveal d3"><a class="btn" href="/teams">Set up timing CI {{icon:arrow}}</a><a class="btn outline" href="/safety">Reports for safety cases</a></div>
     </div>
-    <pre class="term reveal d2" id="term" data-script='[["<span class=\"p\">$ deadline check --target 172.31.1.11 --max-miss-rate 0 --p99-us 600 -- armctl -n</span>",500],["agent: deadline miss #1 at cycle 412 - capturing trace",450],["<span class=\"r\">Priority inversion caused every missed deadline in the trace.</span>",400],["  <span class=\"f\">FAIL</span>  deadline miss rate",200],["  <span class=\"f\">FAIL</span>  p99 response time",700],["",100],["<span class=\"p\">$ deadline check --target 172.31.1.11 --max-miss-rate 0 --p99-us 600 -- armctl -i</span>",500],["agent: no trigger; wrote the last trace window",400],["  <span class=\"g\">PASS</span>  deadline miss rate",200],["  <span class=\"g\">PASS</span>  p99 response time",400],["deadline check passed",0]]'></pre>
+    <pre class="term reveal d2" id="term" data-script='[["<span class=\"p\">$ deadline check --from samples/pi-off --max-miss-rate 0 --max-us 20000</span>",500],["pi-off  armctl -n -p 20000 -s 20",300],["  cycles 1001  misses 9 (0.90%)  worst 83309.7 us",300],["  <span class=\"r\">Priority inversion caused 4 of 4 missed deadlines in the trace (100%).</span>",400],["  <span class=\"f\">FAIL</span>  deadline miss rate      0.899 %",200],["  <span class=\"f\">FAIL</span>  worst response time   83309.7 us",700],["",100],["<span class=\"p\">$ deadline check --from samples/pi-on --max-miss-rate 0 --max-us 20000</span>",500],["  cycles 1001  misses 0 (0.00%)  worst 17248.3 us",300],["  <span class=\"g\">PASS</span>  deadline miss rate          0 %",200],["  <span class=\"g\">PASS</span>  worst response time   17248.3 us",400],["deadline check passed",0]]'></pre>
   </div>
 </section>
 

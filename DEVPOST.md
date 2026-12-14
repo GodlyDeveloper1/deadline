@@ -19,6 +19,11 @@ Deadline turns a QNX kernel trace into an answer.
 5. **Prove it in CI.** `deadline check --target <qnx-ip> --max-miss-rate 0 --p99-us 600 -- armctl -i` runs the workload on QNX in QEMU and exits 1 when a timing budget breaks. A GitHub Actions workflow builds the image with `mkqnximage`, boots it headless, deploys and checks. It produces an HTML/PDF **timing report** for safety and certification evidence.
 6. **Ask from your editor.** `deadline-mcp` is an MCP server, so Claude Code, Cursor and other assistants can ask *"why did armctl miss its deadline?"* and get structured findings.
 
+**Real results on QNX OS 8.0.0** (QEMU x86_64, captured 14 Dec 2026, all committed in `samples/`):
+- `armctl -n` (PTHREAD_PRIO_NONE): 9 misses, worst **83.3 ms**. Deadline: *"Priority inversion caused 4 of 4 missed deadlines in the trace. ctl (prio 50) blocked on a mutex owned by logger (prio 10); logger was preempted for 71.75 ms; hog (prio 30) ran 66.56 ms on CPU 0 during the block."*
+- `armctl -i` (PTHREAD_PRIO_INHERIT): **0 misses**, worst 17.2 ms.
+- Bug zoo: long blocking 11/12, CPU starvation 15/15, execution overrun 151/151. The healthy run's 0.8% misses are correctly labelled as emulator late releases, not code bugs.
+
 **Try it with no install:** the live demo at `https://deadline-sandy-ten.vercel.app/app/` runs the same analyzer in your browser on our published QNX 8.0 captures, and on any traceprinter file you drop in.
 
 **Don't trust us, break it.** `armctl` ships a bug zoo with one broken preset per root cause: inversion, long blocking, starvation and overrun, plus the healthy fix. Deadline must name the cause of every miss. A daily CI job re-verifies every published capture.
@@ -41,7 +46,8 @@ The demo workload, `armctl`, is a 1 kHz robot-arm controller. It's woken by a QN
 
 - **Capturing the moment, not the hour.** Linear tracing at 1 kHz produces a flood of events. Ring mode plus a post-trigger window gives a small trace centred on the miss.
 - **Two clocks.** Cycles are timed with `CLOCK_MONOTONIC`; the trace uses 32-bit `ClockCycles` that wrap every couple of seconds. The probe's cycle-end user events give a median offset that aligns them.
-- **Developing for QNX from a 2018 Intel MacBook.** SDP 8.0 hosts are Linux or Windows, so the setup is Mac → VirtualBox (nested VT-x) → Ubuntu 24.04 → QEMU → QNX 8.0.
+- **Developing for QNX from a 2018 Intel MacBook.** SDP 8.0 hosts are Linux or Windows, so the setup is Mac → VirtualBox → Ubuntu 24.04 (headless, driven over SSH) → QEMU → QNX 8.0. Nested KVM wasn't available, so QNX ran under pure emulation. The image's `sshd` crashed at boot, so binaries reached QNX through its serial console and its own `curl`.
+- **Real traces broke three assumptions.** QNX 8.0's traceprinter prints full 64-bit timestamps, interrupts arrive as `INTERRUPT:INT_DELIVER`, and each CPU's ring buffer ends at a different time. Fixing all three against real captures is what made the diagnosis 100% on the samples.
 
 ## Accomplishments
 

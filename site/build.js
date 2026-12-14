@@ -16,6 +16,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 // Small Markdown renderer: headings, fenced code, tables, lists, blockquotes, paragraphs, inline.
 function md(src) {
   const inline = (s) => esc(s)
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, u) => `<img class="shot-img" alt="${alt}" src="${u === 'docs/screenshot.png' ? '/assets/app.png' : u}">`)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
@@ -187,7 +188,9 @@ sources.forEach((src, i) => {
   fs.writeFileSync(path.join(dir, 'meta.json'), src.files.meta);
   if (src.files.cycles) fs.writeFileSync(path.join(dir, 'cycles.csv'), src.files.cycles);
   if (src.files.trace) fs.writeFileSync(path.join(dir, 'trace.txt'), src.files.trace);
-  index.push({ id: src.id, label: s.label, synthetic: s.synthetic, scenario: s.scenario, piEnabled: s.piEnabled, cycles: s.stats.cycles, misses: s.stats.misses, p99: s.stats.response.p99, summary: s.diagnosis.summary, top: s.diagnosis.findings[0] ? s.diagnosis.findings[0].kind : null, mtime: sources.length - i });
+  const ORDER = ['pi-off', 'pi-on', 'inversion', 'longcs', 'starve', 'overrun', 'healthy'];
+  const rank = ORDER.indexOf(src.id) >= 0 ? ORDER.indexOf(src.id) : ORDER.length + i;
+  index.push({ id: src.id, label: s.label, synthetic: s.synthetic, scenario: s.scenario, piEnabled: s.piEnabled, cycles: s.stats.cycles, misses: s.stats.misses, p99: s.stats.response.p99, summary: s.diagnosis.summary, top: s.diagnosis.findings[0] ? s.diagnosis.findings[0].kind : null, mtime: 1000 - rank });
 });
 fs.writeFileSync(path.join(APP, 'data', 'index.json'), JSON.stringify(index));
 fs.writeFileSync(path.join(OUT, 'zoo.json'), JSON.stringify(index.map(({ id, label, synthetic, scenario, misses, cycles, p99, top, summary }) => ({ id, label, synthetic, scenario, misses, cycles, p99, top, summary }))));

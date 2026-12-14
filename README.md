@@ -10,7 +10,9 @@ Your robot arm, brake controller or infusion pump runs a control loop on QNX. On
 
 Deadline turns the trace into an answer:
 
-> **Priority inversion caused 56 of 56 missed deadlines.** `ctl` (prio 50) blocked on a mutex owned by `logger` (prio 10). `logger` was preempted for 4.00 ms by `hog` (prio 30). **Fix:** `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)`.
+> **Priority inversion caused 4 of 4 missed deadlines in the trace.** `ctl` (prio 50) blocked on a mutex owned by `logger` (prio 10). `logger` was preempted (READY) for 71.75 ms while holding it; `hog` (prio 30) ran 66.56 ms on CPU 0 during the block. **Fix:** `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)`.
+>
+> This is a real diagnosis, from a kernel trace captured on QNX OS 8.0.0 (`samples/pi-off`).
 
 It names the threads, the timestamps and the fix. Then `deadline check` keeps the bug from coming back by failing CI when a timing budget is broken.
 
@@ -35,6 +37,23 @@ It names the threads, the timestamps and the fix. Then `deadline check` keeps th
 | `host/` | Analyzer and web app: traceprinter parser, scheduling model, diagnosis engine, zoomable timeline, AI Explain, timing report, `deadline` CLI and the `deadline-mcp` server. |
 | `.github/workflows/timing.yml` | Timing CI: builds the QNX image, boots it in QEMU, runs the workload and fails on a broken budget. |
 | `site/` | Product site (Vercel). |
+
+![Deadline diagnosing a real QNX 8.0 capture](docs/screenshot.png)
+
+## Real results on QNX 8.0
+
+Captured on QNX OS 8.0.0 (x86_64, 2 CPUs) in QEMU on 14 Dec 2026. Every run is committed in [`samples/`](samples/) and re-verified daily in CI.
+
+| Run | Misses | Worst response | Deadline's diagnosis |
+|---|---|---|---|
+| `armctl -n` (PTHREAD_PRIO_NONE) | 9 / 1001 | **83.3 ms** | Priority inversion, 4 of 4 in trace |
+| `armctl -i` (PTHREAD_PRIO_INHERIT) | **0** / 1001 | 17.2 ms | No misses |
+| `armctl -x longcs` | 97 / 1001 | 65.0 ms | Long blocking, 11 of 12 |
+| `armctl -x starve` | 82 / 1001 | 70.2 ms | CPU starvation, 15 of 15 (`hog` prio 60 held CPU 0) |
+| `armctl -x overrun` | 1002 / 1002 | 136.7 ms | Execution overrun, 151 of 151 |
+| `armctl -x healthy` | 8 / 1002 (0.8%) | 61.0 ms | Late release: emulator timer hiccups, not a code bug |
+
+The VM had no KVM, so QEMU emulated the CPU and timer jitter was about 3–5 ms. The demo therefore ran at 50 Hz (`-p 20000`), with every burst and critical section scaled to match. On hardware the same presets run at 1 kHz (`-p 1000`).
 
 ## The bug zoo
 
@@ -118,6 +137,18 @@ source ~/qnx800/qnxsdp-env.sh
 VMDIR=~/qnxvm ./target/scripts/deploy.sh     # make + scp to /data/home/root/deadline
 ```
 
+**No SSH?** Under pure software emulation (no `/dev/kvm`), the image's `sshd` can crash at boot (`Memory fault`). In that case, run QEMU with its serial console in your terminal (`-serial mon:stdio`), serve the build from the host, and pull it with QNX's own `curl`:
+
+```bash
+# host
+cd target && make && mkdir -p ~/serve && cp build/x86_64/* scripts/run-*.sh ~/serve/ \
+  && cp $(find $QNX_TARGET/x86_64 \( -name traceprinter -o -name 'libtraceparser.so*' \) -type f) ~/serve/ \
+  && cd ~/serve && python3 -m http.server 8000
+# QNX shell
+mkdir -p /data/home/root/deadline && cd /data/home/root/deadline
+for f in armctl deadline-agent run-demo.sh run-zoo.sh traceprinter libtraceparser.so.1; do curl -sSO http://172.31.1.1:8000/$f; done; chmod +x *
+```
+
 ### 3. Start the host app
 
 ```bash
@@ -129,7 +160,9 @@ cd host && node bin/deadline.js serve          # http://localhost:8080, agent in
 ```bash
 ssh root@$(cd ~/qnxvm && mkqnximage --getip)
 cd /data/home/root/deadline
-sh ./run-demo.sh <host-ip>:7878        # deploy.sh prints the exact host IP to use
+sh ./run-demo.sh <host-ip>:7878        # 172.31.1.1 on mkqnximage's bridge
+sh ./run-zoo.sh  <host-ip>:7878        # all five bug-zoo presets
+# PERIOD=1000 sh ./run-demo.sh ...     # 1 kHz on hardware or with KVM
 ```
 
 The `pi-off` run lands in the browser with the diagnosis, and the `pi-on` run lands next to it. Pick them in **compare with** to see the histogram and p99 before and after.
@@ -201,7 +234,8 @@ The unit tests (`host/test`) cover the parser, the diagnosis with and without pr
 
 ## Limitations
 
-- **QEMU is not hardware.** Without KVM, QEMU emulates the CPU and adds timing noise, so set budgets for the machine you run on. The diagnosis logic doesn't depend on the absolute numbers.
+- **QEMU is not hardware.** Without KVM, QEMU emulates the CPU and timer wake-ups jitter by 3–5 ms, with rare 60–90 ms host hiccups. That's why the published samples run at 50 Hz, and why `healthy` shows 0.8% misses that Deadline correctly labels as late releases rather than code bugs. Set budgets for the machine you run on. The diagnosis logic doesn't depend on the absolute numbers.
+- **`ClockPeriod()` returns "Not supported" on this QNX 8.0 image**, so the `-t` tick option is ignored there.
 - **One deadline thread per run** (the thread marked `target` by the probe). Deadline can still analyze workloads without the probe from the trace alone, but cycle alignment needs the probe's user events.
 - **The trace window is the tracelogger ring** (`-k` kernel buffers per CPU). Misses outside the window show up in the statistics but aren't diagnosed.
 - **The traceprinter text format** is parsed tolerantly against SDP 8.0's default `-p` format. The `traceparser` C API would be more robust and is on the roadmap.

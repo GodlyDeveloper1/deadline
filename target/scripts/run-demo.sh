@@ -3,7 +3,7 @@
 #   sh ./run-demo.sh [host:port] [seconds]
 # PERIOD (us) defaults to 20000 (50 Hz) for QEMU without KVM; use PERIOD=1000 on hardware.
 HOST=$1
-SECS=${2:-12}
+SECS=${2:-20}
 PERIOD=${PERIOD:-20000}
 D=$(cd "$(dirname "$0")" && pwd)
 export PATH="$D:$PATH"

@@ -57,20 +57,18 @@ Open http://localhost:8080.
 ```bash
 ssh root@<qnx-ip>
 cd /data/home/root/deadline
-./deadline-agent -H <host-ip>:7878 -l pi-off -- ./armctl -n -s 8
+./deadline-agent -H <host-ip>:7878 -l pi-off -W 3000 -- ./armctl -n -p 20000 -s 20
 ```
 
-(`deploy.sh` prints the `<host-ip>` the target can reach.) You'll see something like:
+(On mkqnximage's network the host is `172.31.1.1`.) This is real output from QNX 8.0 under QEMU without KVM. The scripts run at 50 Hz there (`-p 20000`); add `-p 1000` for 1 kHz on hardware.
 
 ```text
-agent:   1.0s  cycles 1000  misses 12 (1.20%)  p99 resp 2480 us  p99 jitter 30 us
-agent: deadline miss #1 at cycle 412 (3871.2 us) - capturing trace
-agent: trace written to /tmp/deadline/trace.kev
-...
-agent: host says: OK ...: Priority inversion caused ...
+armctl: scenario pi-off, 20000 us period, 20000 us deadline, ... mutex PTHREAD_PRIO_NONE, cpu 0, 20 s
+agent: deadline miss #1 at cycle 408 (78012.5 us) - capturing trace
+agent: trace written to /tmp/deadline/pi-off/trace.kev
+armctl: 1001 cycles, 9 deadline misses (0.90%), worst response 83309.7 us
+agent: host says: OK 20261214T172032-pi-off: Priority inversion caused 4 of 4 missed deadlines in the trace (100%).
 ```
-
-Your exact numbers will differ. QEMU timing varies with the host.
 
 ## 4. Read the diagnosis (3 min)
 
@@ -103,10 +101,10 @@ pthread_mutexattr_setprotocol(&ma, proto);
 Run the fixed version (`-i`):
 
 ```bash
-./deadline-agent -H <host-ip>:7878 -l pi-on -- ./armctl -i -s 8
+./deadline-agent -H <host-ip>:7878 -l pi-on -W 3000 -- ./armctl -i -p 20000 -s 20
 ```
 
-In the browser, select `pi-on` and set **compare with** to `pi-off`. The misses drop to zero, the histogram's tail disappears, and p99 falls below the deadline.
+In the browser, select `pi-on` and set **compare with** to `pi-off`. On our real QNX 8.0 run, misses went from 9 to **0** and the worst response from 83.3 ms to 17.2 ms.
 
 ## 6. Make it a test (2 min)
 

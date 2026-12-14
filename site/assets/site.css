@@ -184,3 +184,4 @@ body.paper .nav .btn{background:var(--ink);color:var(--bone)}
 .zoo .cause:hover .res .tick{background:var(--ink);color:var(--red)}
 .zoo-note,.muted-mono{font:12px var(--mono);color:var(--mute);margin:16px 0 0}
 .muted-mono{align-self:center}
+.prose .shot-img{width:100%;border:1px solid rgba(12,12,11,.2);margin:16px 0}
