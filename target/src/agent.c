@@ -25,6 +25,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -140,6 +141,15 @@ static int connect_host(const char *hostport)
     return fd;
 }
 
+static void mkdir_p(const char *path)
+{
+    char tmp[512];
+    snprintf(tmp, sizeof(tmp), "%s", path);
+    for (char *p = tmp + 1; *p; p++)
+        if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
+    mkdir(tmp, 0755);
+}
+
 static void usage(void)
 {
     fprintf(stderr,
@@ -176,7 +186,7 @@ int main(int argc, char **argv)
     char **workload = &argv[optind];
     signal(SIGPIPE, SIG_IGN);
 
-    mkdir(opt.outdir, 0755);
+    mkdir_p(opt.outdir);
     char kev[512], txt[512], csv[512], meta[512];
     snprintf(kev, sizeof(kev), "%s/trace.kev", opt.outdir);
     snprintf(txt, sizeof(txt), "%s/trace.txt", opt.outdir);
@@ -195,12 +205,17 @@ int main(int argc, char **argv)
         if (tl > 0) usleep(300000); /* let tracelogger arm the kernel buffers */
     }
 
-    /* 2. Workload. */
+    /* 2. Workload. Remove any ring left by a previous run so we never read stale cycles. */
+    shm_unlink(DL_RING_NAME);
     pid_t wl = start_proc(workload[0], workload);
     if (wl < 0) { stop_tracelogger(&tl); return 1; }
 
     dl_ring_t *r = NULL;
-    for (int i = 0; i < 500 && !r; i++) { r = dl_ring_attach(); if (!r) usleep(10000); }
+    for (int i = 0; i < 1000 && !r; i++) {
+        r = dl_ring_attach();
+        if (r && r->pid != wl) { munmap((void *)r, sizeof(dl_ring_t)); r = NULL; } /* not our workload's ring */
+        if (!r) usleep(10000);
+    }
     if (!r) {
         fprintf(stderr, "agent: workload never created the probe ring %s\n", DL_RING_NAME);
         stop_tracelogger(&tl);
@@ -217,8 +232,9 @@ int main(int argc, char **argv)
         if (head - seen > DL_RING_CAP) seen = head - DL_RING_CAP;
         for (; seen < head; seen++) {
             const dl_cycle_t *cy = &r->rec[seen & (DL_RING_CAP - 1)];
-            hist_add(hist_resp, cy->done_ns - cy->release_ns);
-            if (cy->done_ns - cy->release_ns > max_resp_ns) max_resp_ns = cy->done_ns - cy->release_ns;
+            uint64_t resp = cy->done_ns > cy->release_ns ? cy->done_ns - cy->release_ns : 0;
+            hist_add(hist_resp, resp);
+            if (resp > max_resp_ns) max_resp_ns = resp;
             hist_add(hist_lat, cy->wake_ns > cy->release_ns ? cy->wake_ns - cy->release_ns : 0);
             if (cy->flags & DL_F_MISS) {
                 misses++;

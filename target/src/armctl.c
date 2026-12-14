@@ -44,9 +44,9 @@
 static struct {
     unsigned period_us, deadline_us, seconds, cpu;
     unsigned work_us, cs_us, logger_ms, hog_us, hog_ms;
-    int inherit, quiet, hog_prio;
+    int inherit, quiet, hog_prio, tick_us;
     const char *scenario;
-} cfg = { 1000, 0, 10, 0, 120, 400, 3, 4000, 20, 0, 0, PRIO_HOG, NULL };
+} cfg = { 1000, 0, 10, 0, 120, 400, 3, 4000, 20, 0, 0, PRIO_HOG, 0, NULL };
 
 /*
  * Bug zoo: one deliberately broken configuration per root cause Deadline detects.
@@ -128,22 +128,23 @@ static void *ctl_main(void *arg)
     timer_t tid;
     if (timer_create(CLOCK_MONOTONIC, &ev, &tid) == -1) { perror("timer_create"); exit(1); }
 
-    struct itimerspec its;
-    its.it_value.tv_sec = 0;
-    its.it_value.tv_nsec = (long)cfg.period_us * 1000L;
-    its.it_interval = its.it_value;
-    timer_settime(tid, 0, &its, NULL);
-
+    /* Each cycle arms a one-shot ABSOLUTE timer for the next release time, so the
+     * release time we measure against is exactly what the kernel was asked for
+     * (no drift if the kernel delivers a pulse late). */
     const double kp = 8.0, ki = 0.4, kd = 0.05, dt = cfg.period_us * 1e-6;
-    uint64_t seq = 0, t0 = 0, period_ns = (uint64_t)cfg.period_us * 1000ull;
+    uint64_t seq = 0, period_ns = (uint64_t)cfg.period_us * 1000ull;
+    uint64_t release = dl_now_ns() + period_ns;
     struct _pulse pulse;
+    struct itimerspec its;
+    memset(&its, 0, sizeof(its));
 
     while (running) {
+        its.it_value.tv_sec = (time_t)(release / 1000000000ull);
+        its.it_value.tv_nsec = (long)(release % 1000000000ull);
+        timer_settime(tid, TIMER_ABSTIME, &its, NULL);
         if (MsgReceivePulse(chid, &pulse, sizeof(pulse), NULL) == -1) continue;
         if (pulse.code != PULSE_CODE_TICK) continue;
         uint64_t wake = dl_now_ns();
-        if (seq == 0) t0 = wake; /* phase-align releases to the first tick */
-        uint64_t release = t0 + seq * period_ns;
         trace_logi(DL_EV_CYCLE_START, (unsigned)seq,
                    (unsigned)((wake > release ? wake - release : 0) / 1000));
 
@@ -164,6 +165,10 @@ static void *ctl_main(void *arg)
 
         dl_probe_record(ring, seq, release, wake, dl_now_ns());
         seq++;
+        /* Next release: one period later; if we overran, skip to the next future slot. */
+        release += period_ns;
+        uint64_t now = dl_now_ns();
+        while (release + period_ns < now) { release += period_ns; seq++; }
     }
     timer_delete(tid);
     return NULL;
@@ -222,7 +227,7 @@ static void on_signal(int s) { (void)s; running = 0; }
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: armctl [-x scenario] [-i|-n] [-P hog_prio] [-s seconds] [-p period_us] [-d deadline_us] [-c cpu]\n"
+        "usage: armctl [-x scenario] [-i|-n] [-P hog_prio] [-t tick_us] [-s seconds] [-p period_us] [-d deadline_us] [-c cpu]\n"
         "              [-w work_us] [-L logger_cs_us] [-l logger_ms] [-H hog_us] [-h hog_ms] [-q]\n"
         "  -n  mutex protocol PTHREAD_PRIO_NONE    (bug: priority inversion)  [default]\n"
         "  -i  mutex protocol PTHREAD_PRIO_INHERIT (fix)\n"
@@ -233,10 +238,11 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     int c;
-    while ((c = getopt(argc, argv, "x:inP:s:p:d:c:w:L:l:H:h:q")) != -1) {
+    while ((c = getopt(argc, argv, "x:inP:t:s:p:d:c:w:L:l:H:h:q")) != -1) {
         switch (c) {
         case 'x': if (apply_scenario(optarg) != 0) usage(); break;
         case 'P': cfg.hog_prio = atoi(optarg); break;
+        case 't': cfg.tick_us = atoi(optarg); break;
         case 'i': cfg.inherit = 1; break;
         case 'n': cfg.inherit = 0; break;
         case 's': cfg.seconds = (unsigned)atoi(optarg); break;
@@ -254,6 +260,11 @@ int main(int argc, char **argv)
     }
     if (cfg.deadline_us == 0) cfg.deadline_us = cfg.period_us;
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
+    if (cfg.tick_us > 0) {
+        /* QNX-specific: shrink the system tick so timers can fire on a finer grid. */
+        struct _clockperiod cp = { .nsec = (uint32_t)cfg.tick_us * 1000u, .fract = 0 };
+        if (ClockPeriod(CLOCK_REALTIME, &cp, NULL, 0) == -1) perror("ClockPeriod");
+    }
 
     pthread_mutexattr_t ma;
     pthread_mutexattr_init(&ma);
@@ -294,7 +305,7 @@ int main(int argc, char **argv)
         uint64_t first = n > DL_RING_CAP ? n - DL_RING_CAP : 0;
         for (uint64_t i = first; i < n; i++) {
             dl_cycle_t *r = &ring->rec[i & (DL_RING_CAP - 1)];
-            uint64_t resp = r->done_ns - r->release_ns;
+            uint64_t resp = r->done_ns > r->release_ns ? r->done_ns - r->release_ns : 0;
             if (r->flags & DL_F_MISS) misses++;
             if (resp > worst) worst = resp;
         }
