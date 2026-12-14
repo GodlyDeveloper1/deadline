@@ -46,7 +46,7 @@ static struct {
     unsigned work_us, cs_us, logger_ms, hog_us, hog_ms;
     int inherit, quiet, hog_prio, tick_us;
     const char *scenario;
-} cfg = { 1000, 0, 10, 0, 120, 400, 1, 4000, 10, 0, 0, PRIO_HOG, 0, NULL };
+} cfg = { 1000, 0, 10, 0, 120, 400, 1, 4000, 4, 0, 0, PRIO_HOG, 0, NULL };
 
 /*
  * Bug zoo: one deliberately broken configuration per root cause Deadline detects.
@@ -168,7 +168,13 @@ static void *ctl_main(void *arg)
         /* Next release: one period later; if we overran, skip to the next future slot. */
         release += period_ns;
         uint64_t now = dl_now_ns();
-        while (release + period_ns < now) { release += period_ns; seq++; }
+        /* Releases that passed while we were late are missed cycles: record them as
+         * misses (the control step for that period never ran) and move on. */
+        while (release + period_ns < now) {
+            dl_probe_record(ring, seq, release, now, now);
+            release += period_ns;
+            seq++;
+        }
     }
     timer_delete(tid);
     return NULL;
