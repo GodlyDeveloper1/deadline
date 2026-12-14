@@ -46,7 +46,7 @@ static struct {
     unsigned work_us, cs_us, logger_ms, hog_us, hog_ms;
     int inherit, quiet, hog_prio, tick_us;
     const char *scenario;
-} cfg = { 1000, 0, 10, 0, 120, 400, 3, 4000, 20, 0, 0, PRIO_HOG, 0, NULL };
+} cfg = { 1000, 0, 10, 0, 120, 400, 1, 4000, 10, 0, 0, PRIO_HOG, 0, NULL };
 
 /*
  * Bug zoo: one deliberately broken configuration per root cause Deadline detects.
@@ -258,6 +258,12 @@ int main(int argc, char **argv)
         default: usage();
         }
     }
+    /* All work/critical-section/burst timings are defined for a 1 ms period and scale
+     * with -p, so a slower loop (e.g. on emulated QNX without KVM) keeps the same shape. */
+    unsigned k = cfg.period_us / 1000u;
+    if (k > 1) {
+        cfg.work_us *= k; cfg.cs_us *= k; cfg.logger_ms *= k; cfg.hog_us *= k; cfg.hog_ms *= k;
+    }
     if (cfg.deadline_us == 0) cfg.deadline_us = cfg.period_us;
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
     if (cfg.tick_us > 0) {
@@ -286,8 +292,8 @@ int main(int argc, char **argv)
     pthread_setschedparam(pthread_self(), SCHED_FIFO, &mp);
 
     if (!cfg.quiet)
-        printf("armctl: scenario %s, %u us period, %u us deadline, mutex %s, cpu %u, %u s\n",
-               scenario, cfg.period_us, cfg.deadline_us,
+        printf("armctl: scenario %s, %u us period, %u us deadline, work %u us, logger cs %u us/%u ms, hog %u us/%u ms prio %d, mutex %s, cpu %u, %u s\n",
+               scenario, cfg.period_us, cfg.deadline_us, cfg.work_us, cfg.cs_us, cfg.logger_ms, cfg.hog_us, cfg.hog_ms, cfg.hog_prio,
                cfg.inherit ? "PTHREAD_PRIO_INHERIT" : "PTHREAD_PRIO_NONE",
                cfg.cpu, cfg.seconds);
 

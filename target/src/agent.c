@@ -36,7 +36,7 @@
 extern char **environ;
 
 #define HIST_BUCKET_US 5
-#define HIST_N 8192 /* up to ~41 ms */
+#define HIST_N 65536 /* up to ~327 ms */
 
 static struct {
     const char *host;      /* host:port */
