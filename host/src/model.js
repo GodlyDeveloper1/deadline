@@ -23,6 +23,7 @@ function buildModel({ meta = {}, cycles = [], trace }) {
   const irqOpen = new Map();
   const users = [];
   const events = trace ? trace.events : [];
+  const lastOnCpu = new Map(); // per-CPU last event time: each CPU's ring buffer ends at a different time
   const tEnd = events.length ? events[events.length - 1].t : 0;
 
   const metaThreads = new Map();
@@ -46,6 +47,7 @@ function buildModel({ meta = {}, cycles = [], trace }) {
 
   for (const e of events) {
     const f = e.f;
+    lastOnCpu.set(e.cpu, e.t);
     if (f.name && f.pid !== undefined) {
       const pid = num(f.pid);
       if (f.tid !== undefined) { const th = T(pid, num(f.tid)); if (!th.name) th.name = f.name; }
@@ -86,6 +88,10 @@ function buildModel({ meta = {}, cycles = [], trace }) {
         irqs.set(e.cpu, a);
         irqOpen.delete(e.cpu);
       }
+    } else if (e.cls === 'INTERRUPT' && /^INT_(DELIVER|ENTR)/.test(e.ev)) {
+      const a = irqs.get(e.cpu) || [];
+      a.push({ t0: e.t, t1: e.t + 2000, vec: f.vector }); // delivery instant; duration not traced
+      irqs.set(e.cpu, a);
     } else if (e.ev === 'USER') {
       const c = cpuCur.get(e.cpu);
       users.push({ t: e.t, cpu: e.cpu, code: f.code, d0: num(f.d0), d1: num(f.d1), str: f.str, key: c ? c.key : null });
@@ -141,18 +147,20 @@ function buildModel({ meta = {}, cycles = [], trace }) {
     if (c && !c.inTrace) offsets.push(u.t - c.done);
   }
   const offset = median(offsets);
+  // The trace covers what every CPU's buffer covers; beyond that, absence of events means nothing.
+  const coverEnd = lastOnCpu.size ? Math.min(...lastOnCpu.values()) : tEnd;
   const aligned = [];
   for (const c of cyc) {
     if (c.inTrace) { aligned.push({ ...c }); continue; }
     if (offset === null) continue;
     const a = { seq: c.seq, release: c.release + offset, wake: c.wake + offset, done: c.done + offset };
-    if (a.release >= 0 && a.done <= tEnd) aligned.push(a);
+    if (a.release >= 0 && a.done <= coverEnd) aligned.push(a);
   }
 
   return {
     meta, threads, cpuRun, irqs, users, targetKey, tEnd,
     cpus: [...new Set([...cpuRun.keys(), ...irqs.keys()])].sort((a, b) => a - b),
-    alignedCycles: aligned, alignOffsetNs: offset, alignSamples: offsets.length,
+    alignedCycles: aligned, alignOffsetNs: offset, alignSamples: offsets.length, coverEnd,
   };
 }
 

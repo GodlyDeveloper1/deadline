@@ -12,6 +12,6 @@ H=""
 [ -n "$HOST" ] && H="-H $HOST"
 for s in inversion longcs starve overrun healthy; do
   echo "### armctl -x $s"
-  deadline-agent $H -l "$s" -W 500 -o "/tmp/deadline/$s" -- armctl -x "$s" -p "$PERIOD" -s "$SECS"
+  deadline-agent $H -l "$s" -W 3000 -o "/tmp/deadline/$s" -- armctl -x "$s" -p "$PERIOD" -s "$SECS"
   echo
 done

@@ -61,12 +61,19 @@ function parseTraceprinter(text, opts = {}) {
       const ms = num(f.msb);
       if (ms !== undefined) { msb = BigInt(ms); hi = msb * TWO32; }
     }
-    if (lastLow !== null && low < lastLow && lastLow - low > 0x80000000n) hi += TWO32; // wrap
-    lastLow = low;
-    const cyc = hi + low;
+    let cyc;
+    if (low > 0xffffffffn) {
+      cyc = low; // QNX 8.0 traceprinter prints the full 64-bit ClockCycles value
+    } else {
+      if (lastLow !== null && low < lastLow && lastLow - low > 0x80000000n) hi += TWO32; // 32-bit wrap
+      lastLow = low;
+      cyc = hi + low;
+    }
     const f = {};
     // "INT_ENTR:0x0000000c (12)  IP:0x..." -> event is the vector
-    if (cls.startsWith('INT')) { f.vector = num(ev); }
+    if (cls.startsWith('INT') && cls !== 'INTERRUPT') { f.vector = num(ev); }
+    // QNX 8: "INTERRUPT :INT_DELIVER intr_id:0x80010000(2147549184)"
+    if (cls === 'INTERRUPT') { const m = rest.match(/intr_id:(0x[0-9a-fA-F]+)/); if (m) f.vector = num(m[1]); }
     // "USREVENT:EVENT:401, d0:0x.. d1:0x.." or "USREVENT:EVENT:402 STR:\"...\""
     if (cls === 'USREVENT' || cls === 'USER') {
       const full = ev + rest;
